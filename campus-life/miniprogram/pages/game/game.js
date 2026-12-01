@@ -36,18 +36,38 @@ Page({
 
   onLoad() {
     const app = getApp();
-    try {
-      this.core = new GameCore(app.globalData.characterId, {
-        seedCode: app.globalData.seedCode,
-        playthrough: app.globalData.playthrough || 1,
-        legacyId: app.globalData.legacyId || null
-      });
-    } catch (error) {
-      // 种子码不合法：说清楚原因并退回选角页，不让页面白屏
-      this.broken = true;
-      wx.showModal({ title: '种子码不合法', content: error.message, showCancel: false, success: () => wx.navigateBack({ delta: 1 }) });
-      return;
+    const resume = !!app.globalData.resumeRun;
+    let core = null;
+    let resumed = false;
+    // 从首页「继续」进来：优先读回上次的存档
+    if (resume) {
+      const run = Save.readRun();
+      if (run) {
+        try { core = GameCore.restore(run.state); resumed = !!core; } catch (error) { core = null; }
+      }
+      if (!core) {
+        wx.showToast({ title: '存档读不出来，已开始新的一局', icon: 'none' });
+        Save.clearRun();
+      }
     }
+    if (!core) {
+      try {
+        core = new GameCore(app.globalData.characterId, {
+          seedCode: app.globalData.seedCode,
+          playthrough: app.globalData.playthrough || 1,
+          legacyId: app.globalData.legacyId || null
+        });
+      } catch (error) {
+        // 种子码不合法：说清楚原因并退回选角页，不让页面白屏
+        this.broken = true;
+        wx.showModal({ title: '种子码不合法', content: error.message, showCancel: false, success: () => wx.navigateBack({ delta: 1 }) });
+        return;
+      }
+      app.globalData.resumeRun = false;
+      Save.clearRun(); // 新开局，旧进度不再可继续
+    }
+    this.core = core;
+    this.resumed = resumed;
     this.world = new CampusWorld();
     this.syncData();
     this.setData({
@@ -55,9 +75,14 @@ Page({
       maxWeeks: this.core.weeksPerSemester,
       legacyInfo: this.core.legacy ? `第 ${this.core.playthrough} 周目 · 继承「${this.core.legacy.name}」${this.core.legacy.effectText}` : ''
     });
-    if (this.core.legacy) {
+    this.autosave(true);
+    if (this.resumed) {
+      setTimeout(() => this.showToast('已回到上次的进度', `${this.core.semesterName} · 第 ${Math.min(this.core.week, this.core.weeksPerSemester)} 周 · 成就 ${this.core.achievements.length} 项`), 500);
+    } else if (this.core.legacy) {
       setTimeout(() => this.showToast(`第 ${this.core.playthrough} 周目 · 继承了「${this.core.legacy.name}」`, this.core.legacy.effectText), 600);
     }
+    // 存档正好停在考试中：页面就绪后把那一题原样摆回来
+    if (this.core.currentExam) this.pendingExamResume = true;
   },
 
   onReady() {
@@ -74,11 +99,19 @@ Page({
       this.renderer = new CampusRenderer(ctx, width, height);
       this.lastTime = Date.now();
       this.loop();
+      if (this.pendingExamResume) {
+        this.pendingExamResume = false;
+        setTimeout(() => this.showQuestion(), 500);
+      }
     });
   },
 
-  onUnload() { this.stopped = true; this.stopExamTicker && this.stopExamTicker(); },
-  onHide() { this.world && this.world.setInput(0, 0); this.core && this.core.pauseExam && this.core.pauseExam(Date.now()); },
+  onUnload() { this.stopped = true; this.stopExamTicker && this.stopExamTicker(); this.autosave(true); },
+  onHide() {
+    this.world && this.world.setInput(0, 0);
+    this.core && this.core.pauseExam && this.core.pauseExam(Date.now());
+    this.autosave(true);
+  },
   onShow() { this.core && this.core.resumeExam && this.core.resumeExam(Date.now()); },
 
   loop() {
@@ -111,6 +144,25 @@ Page({
       hiddenText: `隐藏事件 ${this.core.hiddenCleared.length} / ${this.core.totalHiddenQuests}`,
       achvCount: this.core.achievements.length, achvTotal: ACHIEVEMENTS.length
     });
+    this.autosave();
+  },
+
+  // 当前对局随时落档：有节流，动作连点时不会反复写存储
+  autosave(force) {
+    if (!this.core || this.core.ending) return null;
+    const now = Date.now();
+    if (!force && now - (this.lastAutosave || 0) < 700) return null;
+    this.lastAutosave = now;
+    return Save.saveRun(this.core);
+  },
+
+  saveProgress() {
+    const run = Save.saveRun(this.core);
+    if (run) {
+      this.showToast('进度已保存', `${this.core.semesterName} · 第 ${Math.min(this.core.week, this.core.weeksPerSemester)} 周 · 成就 ${this.core.achievements.length} 项`);
+    } else {
+      this.showToast('这一局已经结束', '下一周目会重新开始');
+    }
   },
 
   // 把待弹出的成就逐条错峰喂给全屏飘条
@@ -312,7 +364,7 @@ Page({
     const outcome = this.core.resolveRequest(this.activeRequest.id, index);
     if (!outcome) return;
     this.world.dismissNpc(outcome.npc);
-    wx.setStorageSync('campus-progress', this.core.serialize());
+    this.autosave(true);
     this.syncData();
     const npc = NPCS.find(n => n.id === outcome.npc);
     this.setData({
@@ -342,7 +394,7 @@ Page({
     if (!this.activeChain) return;
     const outcome = this.core.resolveChain(this.activeChain.id, index);
     if (!outcome) return;
-    wx.setStorageSync('campus-progress', this.core.serialize());
+    this.autosave(true);
     this.syncData();
     this.setData({
       modal: 'reply', reply: outcome.reply,
@@ -493,7 +545,7 @@ Page({
       const step = this.core.applyDialogueChoice(this.sceneId, this.questIndex, this.dialogueRound, choiceIndex);
       if (!step) return;
       const stepEffects = Object.keys(step.applied).map(key => ({ key, name: statName(key), value: step.applied[key] }));
-      wx.setStorageSync('campus-progress', this.core.serialize());
+      this.autosave(true);
       this.syncData();
       this.drainAchievements();
       this.setData({
@@ -507,7 +559,7 @@ Page({
     const result = this.core.applyChoice(this.sceneId, this.questIndex, choiceIndex);
     if (!result) return;
     const effects = Object.keys(result.applied).map(key => ({ key, name: statName(key), value: result.applied[key] }));
-    wx.setStorageSync('campus-progress', this.core.serialize());
+    this.autosave(true);
     this.syncData();
     this.drainAchievements();
     // 有请求上门 / 有连锁事件发作，排队等这段回复关掉再提示
@@ -569,6 +621,7 @@ Page({
   startExam() {
     const questions = this.core.startExam(Date.now());
     if (!questions) return;
+    this.autosave(true);
     this.showQuestion();
   },
   // 展示当前题目并启动倒计时
@@ -576,6 +629,9 @@ Page({
     const questions = this.core.currentExam || [];
     const examIndex = this.core.examAnswers.length;
     const q = questions[examIndex]; if (!q) return;
+    // 读档回来的考试计时是暂停状态：从存档的剩余时间继续，而不是直接判超时
+    if (!this.core.examTimer) this.core.resetExamTimer(Date.now());
+    else if (!this.core.examTimer.running) this.core.resumeExam(Date.now());
     const t = this.core.tickExam(Date.now());
     const secs = Math.max(0, Math.ceil(t.remaining / 1000));
     this.setData({
@@ -614,6 +670,8 @@ Page({
     if (this.answering) return;
     this.answering = true;
     this.core.answerExam(Number(event.currentTarget.dataset.index), Date.now());
+    // 每答一题就落档：中途退出，下次还能从下一题接着考
+    if (this.core.examAnswers.length < this.core.currentExam.length) this.autosave(true);
     setTimeout(() => {
       this.answering = false;
       if (this.core.examAnswers.length >= this.core.currentExam.length) this.handleExamFinished();
@@ -624,6 +682,7 @@ Page({
     this.stopExamTicker();
     const outcome = this.core.finishExam();
     this.syncData();
+    this.autosave(true);
     this.drainAchievements();
     if (outcome && outcome.ending) {
       this.recordRun();
@@ -641,11 +700,12 @@ Page({
     if (this.runRecorded) return;
     this.runRecorded = true;
     const meta = Save.recordRun(this.core);
+    Save.clearRun(); // 这一局已毕业，首页不再提示「继续」回到结局
     const unlocked = Save.legacyOptions(meta).filter(option => option.unlocked).length;
     this.setData({
       endingLegacy: `第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}`
     });
   },
 
-  restart() { wx.setStorageSync('campus-progress', null); wx.navigateBack({ delta: 1 }); }
+  restart() { Save.clearRun(); wx.navigateBack({ delta: 1 }); }
 });

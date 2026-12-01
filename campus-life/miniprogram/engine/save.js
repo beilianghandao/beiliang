@@ -8,7 +8,9 @@
  *
  * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
  */
-const { LEGACY_OPTIONS, HIDDEN_EVENTS } = require('../data/content');
+const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, semesterLabel } = require('../data/content');
+const { decodeSeed, encodeSeed } = require('./random');
+const { achievementById } = require('../data/achievements');
 
 const META_KEY = 'qingwu-meta-v1';
 const STAT_KEYS = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
@@ -188,8 +190,250 @@ function summary(meta) {
   };
 }
 
+/* ================= 当前对局存档（run save）=================
+ *
+ * 跨周目存档记录「留下了什么」，这里记录「这一局走到哪了」：
+ * 种子、周次、属性、关系、因果日志、成就、甚至考试进行到第几题，
+ * 都能随时存下来，关掉页面之后原样接上。
+ *
+ * 只保留一份（新存档覆盖旧档）。结局结算后自动清空，
+ * 避免首页的「继续游戏」把玩家带回一局已经毕业的故事。
+ */
+const RUN_KEY = 'qingwu-run-v1';
+const RUN_VERSION = 1;
+const RUN_MAX_CHOICES = 120;
+const RUN_MAX_LOG = 40;
+// 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
+const RUN_EXAM_MS = 30000;
+
+function clampNum(value, min, max, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, num));
+}
+
+function intOr(value, fallback) {
+  const num = Math.floor(Number(value));
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function stringList(value, limit) {
+  if (!Array.isArray(value)) return [];
+  const list = value.filter(item => typeof item === 'string');
+  return limit ? list.slice(-limit) : list;
+}
+
+function cloneObjects(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
+}
+
+function sanitizeStats(raw, fallback) {
+  const stats = {};
+  STAT_KEYS.forEach(key => {
+    stats[key] = Math.round(clampNum(raw && raw[key], 0, 100, fallback[key] || 0));
+  });
+  return stats;
+}
+
+// 存档时可能正好停在某一题上：题目、已答选项和剩余时间都要留下，
+// 但计时器统一恢复成「暂停」——读档后重新开始计时，不能把离线时间算进去。
+function sanitizeExam(state) {
+  const empty = { currentExam: null, examAnswers: [], examTimeouts: 0, examTimer: null, examStartEnergy: null };
+  const questions = state.currentExam;
+  if (!Array.isArray(questions) || !questions.length) return empty;
+  const valid = questions.every(q => q && typeof q.question === 'string'
+    && Array.isArray(q.options) && q.options.length === 4
+    && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4);
+  if (!valid) return empty;
+
+  const answers = Array.isArray(state.examAnswers)
+    ? state.examAnswers.filter(a => Number.isInteger(a) && a >= -1 && a < 4).slice(0, questions.length)
+    : [];
+  // 题已经答完但还没结算：这类半截状态不还原，退回「考试周待开考」，避免读档卡死
+  if (answers.length >= questions.length) return empty;
+
+  const timer = state.examTimer && typeof state.examTimer === 'object'
+    ? { remaining: Math.round(clampNum(state.examTimer.remaining, 0, RUN_EXAM_MS, RUN_EXAM_MS)), running: false, lastAt: 0 }
+    : { remaining: RUN_EXAM_MS, running: false, lastAt: 0 };
+  const timeouts = Math.max(0, Math.min(answers.filter(a => a === -1).length, intOr(state.examTimeouts, 0)));
+  return {
+    currentExam: questions.map(q => ({ ...q, options: q.options.slice() })),
+    examAnswers: answers,
+    examTimeouts: timeouts,
+    examTimer: timer,
+    examStartEnergy: state.examStartEnergy === null || state.examStartEnergy === undefined
+      ? null : Math.round(clampNum(state.examStartEnergy, 0, 100, 82))
+  };
+}
+
+// 把任意来源的存档清洗成可信的一局：结构性损坏（缺角色 / 缺种子 / 缺进度）判为无效，
+// 数值越界则夹回合法区间。返回 null 表示「这份存档不能继续」。
+function normalizeRun(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const version = Number(raw.version);
+  if (Number.isFinite(version) && version > RUN_VERSION) return null; // 未来版本的档不硬读
+  const state = raw.state;
+  if (!state || typeof state !== 'object') return null;
+
+  const character = CHARACTERS.find(item => item.id === state.characterId);
+  if (!character) return null;
+  const seed = decodeSeed(state.seedCode);
+  if (seed === null) return null;
+  if (state.ending) return null; // 已经毕业的一局不作为「继续游戏」
+
+  const semester = intOr(state.semester, NaN);
+  if (!Number.isFinite(semester) || semester < 1 || semester > 8) return null;
+  const week = Math.max(1, Math.min(5, intOr(state.week, 1)));
+
+  const achievements = [];
+  stringList(state.achievements).forEach(id => {
+    if (achievementById(id) && !achievements.includes(id)) achievements.push(id);
+  });
+  const achievementLog = cloneObjects(state.achievementLog).filter(item => achievements.includes(item.id));
+
+  const choiceLog = cloneObjects(state.choiceLog).slice(-RUN_MAX_CHOICES).map(item => ({
+    ...item,
+    effects: item.effects && typeof item.effects === 'object' ? { ...item.effects } : {},
+    consequences: Array.isArray(item.consequences) ? cloneObjects(item.consequences) : []
+  }));
+
+  const visited = {};
+  if (state.visited && typeof state.visited === 'object') {
+    Object.keys(state.visited).forEach(key => {
+      const times = intOr(state.visited[key], 0);
+      if (times > 0) visited[key] = times;
+    });
+  }
+
+  const absoluteWeek = Math.max(
+    (semester - 1) * 4 + Math.min(week, 4),
+    intOr(state.absoluteWeek, 1)
+  );
+
+  const normalizedState = {
+    characterId: character.id,
+    stats: sanitizeStats(state.stats, character.stats),
+    energy: Math.round(clampNum(state.energy, 0, 100, 82)),
+    semester,
+    week,
+    completed: stringList(state.completed),
+    visited,
+    examScores: Array.isArray(state.examScores) ? state.examScores.map(score => Math.round(clampNum(score, 0, 100, 0))) : [],
+    log: stringList(state.log, RUN_MAX_LOG),
+    affinity: state.affinity && typeof state.affinity === 'object' ? { ...state.affinity } : {},
+    requests: cloneObjects(state.requests),
+    resolvedRequests: stringList(state.resolvedRequests),
+    triggers: cloneObjects(state.triggers),
+    pendingChains: cloneObjects(state.pendingChains),
+    absoluteWeek,
+    choiceLog,
+    choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
+    seedCode: encodeSeed(seed),
+    rngState: intOr(state.rngState, 0) >>> 0,
+    playthrough: Math.max(1, intOr(state.playthrough, 1)),
+    legacyId: typeof state.legacyId === 'string' ? state.legacyId : null,
+    legacyEnergyBonus: Math.round(clampNum(state.legacyEnergyBonus, 0, 20, 0)),
+    hiddenCleared: stringList(state.hiddenCleared),
+    achievements,
+    achievementLog,
+    energyLowReached: !!state.energyLowReached,
+    bestExamScore: Math.round(clampNum(state.bestExamScore, 0, 100, 0)),
+    perfectExams: Math.max(0, intOr(state.perfectExams, 0)),
+    calmExams: Math.max(0, intOr(state.calmExams, 0)),
+    perfectScoreExams: Math.max(0, intOr(state.perfectScoreExams, 0)),
+    minExamScore: state.minExamScore === null || state.minExamScore === undefined
+      ? null : Math.round(clampNum(state.minExamScore, 0, 100, 100)),
+    burnedExams: Math.max(0, intOr(state.burnedExams, 0)),
+    ending: null
+  };
+  Object.assign(normalizedState, sanitizeExam(state));
+
+  return {
+    version: RUN_VERSION,
+    savedAt: Math.max(0, intOr(raw.savedAt, 0)),
+    characterId: character.id,
+    characterName: character.name,
+    seedCode: normalizedState.seedCode,
+    semester,
+    semesterName: semesterLabel(semester),
+    week,
+    playthrough: normalizedState.playthrough,
+    legacyId: normalizedState.legacyId,
+    stats: normalizedState.stats,
+    energy: normalizedState.energy,
+    achievements,
+    choiceLog,
+    completed: normalizedState.completed,
+    hiddenCleared: normalizedState.hiddenCleared,
+    savedAtText: formatSavedAt(raw.savedAt),
+    state: normalizedState
+  };
+}
+
+function pad2(value) { return String(value).padStart(2, '0'); }
+
+// 首页只显示一句人话：刚刚 / 几分钟前 / 今天 HH:MM / 昨天 / 某月某日
+function formatSavedAt(timestamp, now = Date.now()) {
+  const time = Number(timestamp);
+  if (!Number.isFinite(time) || time <= 0) return '保存时间未知';
+  const diff = Math.max(0, now - time);
+  if (diff < 60 * 1000) return '刚刚保存';
+  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前保存`;
+  const date = new Date(time);
+  const sameDay = date.toDateString() === new Date(now).toDateString();
+  const clock = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  if (sameDay) return `今天 ${clock} 保存`;
+  const yesterday = new Date(now - 24 * 60 * 60 * 1000);
+  if (date.toDateString() === yesterday.toDateString()) return `昨天 ${clock} 保存`;
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${clock} 保存`;
+}
+
+function saveRun(core, store) {
+  if (!core || !core.character) return null;
+  if (core.ending) { clearRun(store); return null; } // 毕业即清档
+  let state = null;
+  try { state = core.serialize(); } catch (error) { return null; }
+  const run = normalizeRun({ version: RUN_VERSION, savedAt: Date.now(), state });
+  if (!run) return null;
+  try { backend(store).set(RUN_KEY, run); } catch (error) { /* 存不下就算了 */ }
+  return run;
+}
+
+function readRun(store) {
+  let raw = null;
+  try { raw = backend(store).get(RUN_KEY); } catch (error) { raw = null; }
+  return normalizeRun(raw);
+}
+
+function clearRun(store) {
+  try { backend(store).remove(RUN_KEY); } catch (error) { /* ignore */ }
+}
+
+function hasRun(store) { return !!readRun(store); }
+
+// 继续游戏入口要展示的信息（不把整份 state 丢给 UI）
+function describeRun(run) {
+  if (!run) return null;
+  const legacy = run.legacyId ? LEGACY_OPTIONS.find(item => item.id === run.legacyId) : null;
+  return {
+    characterName: run.characterName,
+    semesterName: run.semesterName,
+    week: run.week,
+    weekText: run.week > 4 ? '期末周' : `第 ${run.week} / 4 周`,
+    playthrough: run.playthrough,
+    achievementCount: run.achievements.length,
+    choiceCount: run.choiceLog.length,
+    completedCount: run.completed.length,
+    legacyName: legacy ? legacy.name : '',
+    savedAt: run.savedAt,
+    savedAtText: run.savedAtText
+  };
+}
+
 module.exports = {
-  META_KEY, TOTAL_HIDDEN, STAT_KEYS,
+  META_KEY, TOTAL_HIDDEN, STAT_KEYS, RUN_KEY, RUN_VERSION, RUN_MAX_CHOICES,
   emptyMeta, normalize, readMeta, writeMeta, clearMeta, recordRun,
-  isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend
+  isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend,
+  normalizeRun, saveRun, readRun, clearRun, hasRun, describeRun, formatSavedAt
 };

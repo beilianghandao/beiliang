@@ -158,17 +158,100 @@ function startGame() {
     return;
   }
   if (!result.blank) { seedCode = result.code; syncSeedCode(); }
+  // 新开局会覆盖上一局；先把旧的进行中存档清掉，避免读档入口指回旧进度
+  Save.clearRun();
+  core = new GameCore(selected, { seedCode, playthrough: (meta.playthroughs || 0) + 1, legacyId: legacyPick || null });
+  enterGame();
+}
+
+// 进入游戏界面：新开局与「继续游戏」共用，区别只在 core 是怎么来的
+function enterGame(options = {}) {
+  const resume = !!options.resume;
   // 先把所有角色的场景立绘丢进加载队列，避免进游戏后小人先是用线条画、再突然变成立绘
   preloadStandees(CHARACTERS.map(c => c.id).concat(NPCS.map(n => n.id)));
   runRecorded = false;
-  core = new GameCore(selected, { seedCode, playthrough: (meta.playthroughs || 0) + 1, legacyId: legacyPick || null });
   world = new CampusWorld();
   selectScreen.classList.add('hidden'); gameScreen.classList.remove('hidden');
   canvas = $('#campus'); ctx = canvas.getContext('2d');
   renderer = new CampusRenderer(ctx, innerWidth, innerHeight);
   resizeCanvas(); updateHUD(); closeModal();
-  if (core.legacy) toast(`第 ${core.playthrough} 周目 · 继承了「${core.legacy.name}」`, core.legacy.effectText);
   lastTime = performance.now(); requestAnimationFrame(loop);
+  if (resume) {
+    toast('已回到上次的进度', `${core.semesterName} · 第 ${Math.min(core.week, core.weeksPerSemester)} 周 · 成就 ${core.achievements.length} 项`);
+  } else if (core.legacy) {
+    toast(`第 ${core.playthrough} 周目 · 继承了「${core.legacy.name}」`, core.legacy.effectText);
+  }
+  saveRunSilently(true);
+  // 存档正好停在考试中：把那一题原样摆回来，计时从暂停处继续
+  if (core.currentExam) {
+    if (!core.examTimer) core.resetExamTimer(Date.now());
+    showQuestion();
+  }
+}
+
+// ============ 当前对局存档：随时保存，下次接着玩 ============
+let lastAutosave = 0;
+
+function saveRunSilently(force = false) {
+  if (!core) return null;
+  const now = Date.now();
+  if (!force && now - lastAutosave < 700) return null;
+  lastAutosave = now;
+  return Save.saveRun(core);
+}
+
+function saveCurrentRun(manual) {
+  if (!core) return;
+  const run = Save.saveRun(core);
+  if (!manual) return;
+  if (run) {
+    toast('进度已保存', `${core.semesterName} · 第 ${Math.min(core.week, core.weeksPerSemester)} 周 · 成就 ${core.achievements.length} 项`);
+  } else {
+    toast('这一局已经结束', '下一周目会重新开始');
+  }
+}
+
+function renderResumeCard() {
+  const section = $('#resume-section');
+  if (!section) return;
+  const run = Save.readRun();
+  if (!run) { section.classList.add('hidden'); return; }
+  const info = Save.describeRun(run);
+  $('#resume-meta').textContent = `${info.characterName} · 第 ${info.playthrough} 周目 · ${info.semesterName} · ${info.weekText}${info.legacyName ? ` · 继承「${info.legacyName}」` : ''}`;
+  $('#resume-detail').textContent = `成就 ${info.achievementCount} / ${ACHIEVEMENTS.length} · 已做 ${info.choiceCount} 次选择 · ${info.savedAtText}`;
+  section.classList.remove('hidden');
+}
+
+// 继续游戏：读回存档里的种子、周次、属性、日志、成就与考试进度
+function resumeGame() {
+  const run = Save.readRun();
+  if (!run) { renderResumeCard(); toast('没有可继续的进度', '重新开始一局吧'); return; }
+  let restored = null;
+  try { restored = GameCore.restore(run.state); } catch (error) { restored = null; }
+  if (!restored) {
+    Save.clearRun(); renderResumeCard();
+    toast('这份存档读不出来', '已清除，请重新开始一局');
+    return;
+  }
+  core = restored;
+  selected = core.character.id;
+  seedCode = core.seedCode;
+  syncSeedCode();
+  meta = Save.readMeta();
+  enterGame({ resume: true });
+}
+
+function discardRun() {
+  if (!window.confirm('放弃当前这一局的进度，重新开始？\n周目继承记录会保留，但这一局的选择、属性与成就进度会被清除。')) return;
+  Save.clearRun();
+  renderResumeCard();
+  toast('已清除当前进度', '可以从头开始新的一局了');
+}
+
+function restartFromScratch() {
+  if (!window.confirm('重新选择角色会放弃当前这一局的进度，确定吗？\n周目继承记录会保留。')) return;
+  Save.clearRun();
+  location.reload();
 }
 
 // 一局走完就把成绩并进存档：下一周目的继承列表靠它来决定哪些能选
@@ -177,6 +260,8 @@ function recordRunOnce() {
   runRecorded = true;
   meta = Save.recordRun(core);
   legacyPick = Save.defaultLegacy(meta);
+  // 这一局已经毕业，清掉进行中存档，首页不再提示「继续」回到结局
+  Save.clearRun();
 }
 
 function resizeCanvas() {
@@ -254,6 +339,8 @@ function updateHUD() {
   // 成就计数
   const achvCount = $('#achv-count');
   if (achvCount) achvCount.textContent = `已解锁成就 ${core.achievements.length} / ${ACHIEVEMENTS.length}`;
+  // 每次界面状态变化顺手落一次档（有节流，不会每个动作都写存储）
+  if (!gameScreen.classList.contains('hidden')) saveRunSilently();
 }
 
 /* 交互只留一条路：走近之后点提示卡片（和「最新版游戏」分支一致，没有右下角圆按钮）。
@@ -544,6 +631,9 @@ function showQuestion() {
   const questions = core.currentExam || [];
   const index = core.examAnswers.length;
   const q = questions[index]; if (!q) return showExamIntro();
+  // 读档回来的考试计时是暂停状态：从存档的剩余时间继续，而不是直接判超时
+  if (!core.examTimer) core.resetExamTimer(Date.now());
+  else if (!core.examTimer.running) core.resumeExam(Date.now());
   const t = core.tickExam(Date.now());
   const secs = Math.max(0, Math.ceil(t.remaining / 1000));
   openModal('exam', `<article class="small-panel exam-panel-wrap"><div class="exam-progress-head"><span>第 ${core.semester} 学期期末考</span><span>${index + 1} / ${questions.length}</span></div><div class="exam-progress-track"><i style="width:${(index + 1) / questions.length * 100}%"></i></div><div class="exam-timer-row"><span class="exam-timer-label">⏱ 本题限时</span><div class="exam-timer-num" id="exam-timer">${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}</div><div class="exam-timer-track"><i id="exam-timer-bar" style="width:${t.remaining / EXAM_QUESTION_MS * 100}%"></i></div></div><div class="exam-question">${q.question}</div><div class="exam-options">${q.options.map((option, i) => `<button data-answer="${i}"><span>${option}</span><span>›</span></button>`).join('')}</div><div class="exam-note" id="exam-note">切后台会暂停计时；超时未作答按错处理</div>${logLink}</article>`);
@@ -562,7 +652,7 @@ function showEnding(ending) {
     ? `<div class="ending-legacy"><b>本局已存入存档</b><span>第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked.length} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}</span></div>`
     : '';
   const chart = semesterChartHTML(ending.examScores, -1, `四年成长轨迹 · 毕业均分 ${ending.score}`);
-  openModal('ending', `<article class="ending-panel"><div class="ending-kicker">GRADUATION · 四年旅程结束</div><div class="ending-seal" style="color:${ending.color};border-color:${ending.color}">梧</div><div class="ending-tag">${ending.tag}</div><h2 class="ending-title">${ending.title}</h2><div class="score-ring"><b>${ending.score}</b><small>四年平均成绩</small></div>${chart}<p class="ending-text">${ending.text}</p><div class="ending-stats">${Object.entries(STAT_META).map(([key, meta2]) => `<span>${meta2.name}<b>${core.stats[key]}</b></span>`).join('')}</div><div class="ending-quote">“大学不是一张标准答卷，而是一段允许试错的路。”</div><div class="exam-rule"><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b><span>全对场次</span><b>${core.perfectExams}</b></div><div class="ending-seed">本局种子码 <b>${core.seedCode}</b> · 把它给同学，可以复现同一段四年</div>${savedLine}<button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}<button class="primary-button" data-action="restart">带着一样东西重开 →</button><button class="text-button" data-action="cause">先翻翻这一局的因果</button></article>`);
+  openModal('ending', `<article class="ending-panel"><div class="ending-kicker">GRADUATION · 四年旅程结束</div><div class="ending-seal" style="color:${ending.color};border-color:${ending.color}">梧</div><div class="ending-tag">${ending.tag}</div><h2 class="ending-title">${ending.title}</h2><div class="score-ring"><b>${ending.score}</b><small>四年平均成绩</small></div>${chart}<p class="ending-text">${ending.text}</p><div class="ending-stats">${Object.entries(STAT_META).map(([key, meta2]) => `<span>${meta2.name}<b>${core.stats[key]}</b></span>`).join('')}</div><div class="ending-quote">“大学不是一张标准答卷，而是一段允许试错的路。”</div><div class="exam-rule"><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b><span>全对场次</span><b>${core.perfectExams}</b></div><div class="ending-seed">本局种子码 <b>${core.seedCode}</b> · 把它给同学，可以复现同一段四年</div>${savedLine}<button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}<button class="primary-button" data-action="restart-ending">带着一样东西重开 →</button><button class="text-button" data-action="cause">先翻翻这一局的因果</button></article>`);
 }
 
 // ============ 成就系统（飘条 / 音效 / 图鉴） ============
@@ -734,15 +824,19 @@ function interact() {
 $('#guide-button').addEventListener('click', showGuide);
 $('#log-button').addEventListener('click', showLog);
 $('#cause-button').addEventListener('click', showCause);
+$('#save-button').addEventListener('click', () => saveCurrentRun(true));
+$('#resume-button').addEventListener('click', resumeGame);
+$('#resume-discard').addEventListener('click', discardRun);
 const achvButton = $('#achv-button');
 if (achvButton) achvButton.addEventListener('click', showAchievements);
 
-// 切后台暂停考试计时，回前台恢复（对应小程序的 onHide / onShow）
+// 切后台暂停考试计时，回前台恢复（对应小程序的 onHide / onShow）；顺手保存一次
 document.addEventListener('visibilitychange', () => {
   if (!core) return;
-  if (document.hidden) core.pauseExam(Date.now());
+  if (document.hidden) { core.pauseExam(Date.now()); saveCurrentRun(false); }
   else core.resumeExam(Date.now());
 });
+window.addEventListener('beforeunload', () => { if (core) Save.saveRun(core); });
 
 // 提示卡片上写着「点击进入」，那就得真的能点：与右下角按钮同一个入口
 $('#location-toast').addEventListener('click', interact);
@@ -771,7 +865,7 @@ modalContent.addEventListener('click', event => {
     const outcome = core.resolveRequest(activeRequest.id, Number(requestChoice.dataset.requestChoice));
     if (!outcome) return;
     world.dismissNpc(outcome.npc);
-    updateHUD();
+    updateHUD(); saveRunSilently(true);
     const npc = NPCS.find(n => n.id === outcome.npc);
     const scene = EVENTS[npc.event];
     openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${outcome.accepted ? '你答应了下来' : '你拒绝了'}</div><h2 class="reply-title">${activeRequest.title}</h2><p class="reply-text">${outcome.reply}</p><div class="effect-list">${effectChips(outcome.applied)}<span class="effect-item ${outcome.affinity >= 0 ? 'positive' : 'negative'}">${npc.name} 好感 ${outcome.affinity >= 0 ? '+' : ''}${outcome.affinity}（当前 ${outcome.total} · ${outcome.tier.name}）</span></div><button class="primary-button" data-action="continue">继续校园生活 →</button></article>`, 'scene');
@@ -785,7 +879,7 @@ modalContent.addEventListener('click', event => {
     if (!activeChain) return;
     const outcome = core.resolveChain(activeChain.id, Number(chainChoice.dataset.chainChoice));
     if (!outcome) return;
-    updateHUD();
+    updateHUD(); saveRunSilently(true);
     const scene = EVENTS[outcome.event.scene];
     openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">一件小事滚成了另一件事</div><h2 class="reply-title">${outcome.event.title}</h2><p class="reply-text">${outcome.reply}</p><div class="effect-list">${effectChips(outcome.applied)}</div><button class="primary-button" data-action="continue">继续校园生活 →</button></article>`, 'scene');
     startArt($('#scene-full-art'), scene.art); return;
@@ -798,7 +892,7 @@ modalContent.addEventListener('click', event => {
     if (curRounds && dialogueRound < curRounds.length - 1) {
       const step = core.applyDialogueChoice(sceneId, questIndex, dialogueRound, Number(choice.dataset.choice));
       if (!step) return;
-      updateHUD(); drainAchievements();
+      updateHUD(); saveRunSilently(true); drainAchievements();
       const stepScene = EVENTS[sceneId];
       openModal('reply', `${artCanvas(stepScene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">第 ${step.roundIndex + 1} / ${step.roundsLength} 轮问答已完成</div><h2 class="reply-title">${curQuest.title}</h2><p class="reply-text">${step.reply || '你把这一步想清楚了。'}</p><div class="effect-list">${effectChips(step.applied)}</div><button class="primary-button" data-action="next-round">继续第 ${step.roundIndex + 2} 轮问答 →</button>${logLink}</article>`, 'scene');
       startArt($('#scene-full-art'), stepScene.art);
@@ -806,7 +900,7 @@ modalContent.addEventListener('click', event => {
     }
     const result = core.applyChoice(sceneId, questIndex, Number(choice.dataset.choice)); if (!result) return;
     const effects = effectChips(result.applied);
-    updateHUD(); drainAchievements();
+    updateHUD(); saveRunSilently(true); drainAchievements();
     // 有新请求上门 / 有连锁事件发作，都排到关掉这段回复之后再提示
     if (result.request) announceRequest(result.request);
     if (result.fired && result.fired.length) {
@@ -825,6 +919,7 @@ modalContent.addEventListener('click', event => {
   const answer = event.target.closest('[data-answer]');
   if (answer) {
     core.answerExam(Number(answer.dataset.answer), Date.now());
+    saveRunSilently(true); // 每题都落档：中途关掉页面也能从下一题接上
     if (core.examAnswers.length >= core.currentExam.length) handleExamFinished();
     else showQuestion(); return;
   }
@@ -834,10 +929,11 @@ modalContent.addEventListener('click', event => {
   if (action === 'log') { showLog(); }
   if (action === 'continue') { core.examReady ? showExamIntro() : closeModal(); flushNotice(); }
   if (action === 'next-round') { dialogueRound += 1; showQuest(questIndex, true); }
-  if (action === 'start-exam') { core.startExam(Date.now()); showQuestion(); }
+  if (action === 'start-exam') { core.startExam(Date.now()); saveRunSilently(true); showQuestion(); }
   if (action === 'achv') showAchievements();
   if (action === 'cause') { showCause(); }
-  if (action === 'restart') location.reload();
+  if (action === 'restart') restartFromScratch();
+  if (action === 'restart-ending') { Save.clearRun(); location.reload(); }
 });
 
 window.addEventListener('keydown', event => {
@@ -874,3 +970,4 @@ joystick.addEventListener('pointerup', endJoystick); joystick.addEventListener('
 characterCards();
 syncSeedCode();
 renderLegacy();
+renderResumeCard();

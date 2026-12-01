@@ -326,3 +326,27 @@
 .header-button.achv-button{font:20px serif}
 .achv-panel{max-height:82vh;display:flex;flex-direction:column;overflow:hidden}
 .achv-panel .achv-grid{flex:1;min-height:0}
+
+/* ===== 当前对局存档：首页「继续游戏」/ 游戏内保存 ===== */
+.resume-section{margin:24px 0 0}
+.resume-card{display:flex;align-items:center;gap:14px;padding:15px 18px;border:1px solid #7c9a7f45;border-radius:16px;background:linear-gradient(105deg,#fffdf4f2,#f3efe0e6);box-shadow:0 10px 28px #3c533f14}
+.resume-icon{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font:bold 21px/1 "KaiTi",serif;color:#f7f2e2;background:linear-gradient(150deg,#7b9a80,#547460);box-shadow:inset 0 1px 0 #ffffff4d}
+.resume-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;text-align:left}
+.resume-body b{font-size:16px;color:#35584c;letter-spacing:.5px}
+.resume-body small{font-size:12px;color:#67786c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resume-body em{font-style:normal;font-size:11px;color:#9a9a86}
+.resume-actions{flex:none;display:flex;align-items:center;gap:8px}
+.resume-button{border:0;border-radius:12px;padding:12px 18px;background:#426a59;color:#fffdf4;font-size:14px;letter-spacing:1px;cursor:pointer;box-shadow:0 6px 16px #385e4b33;transition:.18s}
+.resume-button:hover{background:#365c4c;transform:translateY(-1px)}
+.resume-discard{border:1px solid #b9b3a2;background:transparent;border-radius:12px;padding:11px 13px;color:#8a8577;font-size:12px;cursor:pointer;transition:.18s}
+.resume-discard:hover{border-color:#a26a5a;color:#a26a5a}
+.status-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.save-chip{border:1px solid #b9b39f;background:#fffdf4b3;border-radius:9px;padding:4px 10px;font-size:11px;color:#6f7b6c;letter-spacing:.5px;cursor:pointer;transition:.18s;white-space:nowrap}
+.save-chip:hover{border-color:#73917b;color:#426a59;background:#fffef8}
+@media(max-width:760px){
+  .resume-card{flex-wrap:wrap;gap:12px;padding:14px}
+  .resume-body{flex:1 1 calc(100% - 60px)}
+  .resume-body small{white-space:normal}
+  .resume-actions{flex:1 1 100%;justify-content:space-between}
+  .resume-button{flex:1}
+}

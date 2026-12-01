@@ -297,3 +297,8 @@
 .achv-badge { position: absolute; top: -8rpx; right: -10rpx; min-width: 28rpx; height: 28rpx; padding: 0 7rpx; border-radius: 14rpx; background: #b08d57; color: #fff; font-size: 16rpx; line-height: 28rpx; text-align: center; box-shadow: 0 3rpx 9rpx rgba(0,0,0,.2); }
 .achv-panel { max-height: 82vh; display: flex; flex-direction: column; }
 .achv-panel .achv-grid { flex: 1; min-height: 0; }
+
+/* ===== 当前对局存档：状态卡底部保存 ===== */
+.status-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12rpx; margin-top: 10rpx; }
+.status-foot .achv-count { color: #8a7b52; font-size: 19rpx; letter-spacing: 1rpx; margin-top: 0; }
+.save-chip { flex: 0 0 auto; padding: 8rpx 18rpx; border-radius: 12rpx; border: 1rpx solid #b9b39f; background: rgba(255,253,244,.8); color: #6f7b6c; font-size: 19rpx; line-height: 1.2; }

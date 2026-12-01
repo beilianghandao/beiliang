@@ -708,7 +708,14 @@ class GameCore {
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
-      burnedExams: this.burnedExams
+      burnedExams: this.burnedExams,
+      ending: this.ending,
+      // 考试进行中也可能被存档：题目、已答选项、剩余时间一并带上，
+      // 读档后从「当前这一题」继续，而不是重新开考或直接判超时。
+      currentExam: this.currentExam ? this.currentExam.map(item => ({ ...item, options: item.options.slice() })) : null,
+      examAnswers: this.examAnswers.slice(), examTimeouts: this.examTimeouts,
+      examTimer: this.examTimer ? { remaining: this.examTimer.remaining, running: false, lastAt: 0 } : null,
+      examStartEnergy: this.examStartEnergy
     };
   }
 
@@ -752,6 +759,18 @@ class GameCore {
     if (state.perfectScoreExams !== undefined) core.perfectScoreExams = state.perfectScoreExams;
     if (state.minExamScore !== undefined) core.minExamScore = state.minExamScore;
     if (state.burnedExams !== undefined) core.burnedExams = state.burnedExams;
+    // 存档时正在考试：恢复题目与已答选项，计时器保持暂停，
+    // 由界面在重新展示这一题时调用 resumeExam(now) 继续计时。
+    if (state.currentExam && Array.isArray(state.currentExam) && state.currentExam.length) {
+      core.currentExam = state.currentExam.map(item => ({ ...item, options: Array.isArray(item.options) ? item.options.slice() : [] }));
+      core.examAnswers = Array.isArray(state.examAnswers) ? state.examAnswers.slice() : [];
+      core.examTimeouts = Number(state.examTimeouts) || 0;
+      core.examTimer = state.examTimer
+        ? { remaining: Math.max(0, Math.min(EXAM_QUESTION_MS, Number(state.examTimer.remaining) || EXAM_QUESTION_MS)), running: false, lastAt: 0 }
+        : null;
+      core.examStartEnergy = state.examStartEnergy === null || state.examStartEnergy === undefined ? null : state.examStartEnergy;
+    }
+    if (state.ending) core.ending = state.ending;
     return core;
   }
 }

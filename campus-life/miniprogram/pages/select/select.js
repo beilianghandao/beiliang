@@ -7,7 +7,7 @@ Page({
     characters: CHARACTERS, selected: 'lin', current: CHARACTERS[0],
     seedCode: '', seedInput: '', seedHint: '',
     showLegacy: false, legacyOptions: [], legacyPick: 'none',
-    legacyNote: '', playthrough: 1
+    legacyNote: '', playthrough: 1, resume: null
   },
   onLoad() {
     const saved = wx.getStorageSync('campus-character') || 'lin';
@@ -25,6 +25,36 @@ Page({
       legacyOptions: Save.legacyOptions(this.meta),
       legacyPick: showLegacy && pick ? pick : 'none',
       legacyNote: `第 ${(this.meta.playthroughs || 0) + 1} 周目 · 上一局${info.lastEnding ? `「${info.lastEnding.title}」${info.lastEnding.score} 分` : '未走完'} · 隐藏事件 ${info.hiddenCleared.length} / ${info.hiddenTotal}`
+    });
+    this.refreshResume();
+  },
+  // 从游戏页返回时，存档可能已经更新，重新读一次
+  onShow() { this.refreshResume(); },
+  refreshResume() {
+    const run = Save.readRun();
+    this.setData({ resume: run ? Save.describeRun(run) : null });
+  },
+  resumeGame() {
+    if (!this.data.resume) {
+      this.refreshResume();
+      wx.showToast({ title: '没有可继续的进度', icon: 'none' });
+      return;
+    }
+    getApp().globalData.resumeRun = true;
+    wx.navigateTo({ url: '/pages/game/game?resume=1' });
+  },
+  discardRun() {
+    wx.showModal({
+      title: '放弃当前进度？',
+      content: '这一局的选择、属性与成就进度会被清除；周目继承记录会保留。',
+      confirmText: '重新开始',
+      confirmColor: '#a2604f',
+      success: res => {
+        if (!res.confirm) return;
+        Save.clearRun();
+        this.setData({ resume: null });
+        wx.showToast({ title: '已清除当前进度', icon: 'none' });
+      }
     });
   },
   choose(event) {
@@ -64,7 +94,10 @@ Page({
     // 输入框留空就用这一局自动生成的种子码，填了就用填的那个
     const seedCode = result.blank ? this.data.seedCode : result.code;
     wx.setStorageSync('campus-character', this.data.selected);
+    // 新开局覆盖上一局：先清掉进行中存档，避免「继续游戏」还指回旧进度
+    Save.clearRun();
     const app = getApp();
+    app.globalData.resumeRun = false;
     app.globalData.characterId = this.data.selected;
     app.globalData.seedCode = seedCode;
     app.globalData.playthrough = this.data.showLegacy ? this.data.playthrough : 1;

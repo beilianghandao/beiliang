@@ -19,6 +19,10 @@
     <view class="energy-track"><view style="width:{{energy}}%"></view></view>
     <view class="stats-row"><view wx:for="{{statsArray}}" wx:key="key" class="stat-chip"><text class="stat-icon" style="color:{{item.color}}">{{item.icon}}</text><text>{{item.name}}</text><text class="stat-number">{{item.value}}</text></view></view>
     <view wx:if="{{legacyInfo}}" class="legacy-chip">{{legacyInfo}}</view>
+    <view class="status-foot">
+      <text class="achv-count">已解锁成就 {{achvCount}} / {{achvTotal}}</text>
+      <view class="save-chip" bindtap="saveProgress">保存进度</view>
+    </view>
   </view>
 
   <!-- 成就解锁：屏幕光晕 + 全屏飘条（隐藏成就为虹光飘条） -->
