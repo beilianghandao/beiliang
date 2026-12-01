@@ -3,6 +3,7 @@ window.CampusRequire = (() => {
 const modules = {};
 const cache = {};
 modules['content'] = function(module, exports, require) {
+const { EXTRA_QUESTS, buildDialogueRounds } = require('expansion');
 const CHARACTERS = [
   { id: 'lin', name: '林知夏', title: '清醒温柔的记录者', quote: '想把平凡的日子，过成自己的答案。', color: '#e98b78', hair: '#3d2926', skin: '#ffd8bc', hairStyle: 'long', pants: '#5b6b85', avatar: 'lin_avatar.png', stats: { knowledge: 46, fitness: 40, mood: 62, social: 54, practice: 45 }, trait: '共情倾听：对话中获得的人缘 +1' },
   { id: 'chen', name: '陈屿', title: '理性可靠的技术宅', quote: '世界很复杂，但问题总能被拆解。', color: '#6688bb', hair: '#252936', skin: '#f2c9a9', hairStyle: 'short', pants: '#3f4a5c', accessory: 'glasses', avatar: 'chen_avatar.png', stats: { knowledge: 60, fitness: 36, mood: 48, social: 36, practice: 56 }, trait: '逻辑拆解：学习事件获得的学识 +2' },
@@ -21,6 +22,12 @@ const STAT_META = {
 const YEAR_NAMES = ['大一', '大二', '大三', '大四'];
 const SEMESTER_NAMES = ['上学期', '下学期'];
 const semesterLabel = semester => `${YEAR_NAMES[Math.floor((semester - 1) / 2)]}${SEMESTER_NAMES[(semester - 1) % 2]}`;
+
+// 属性 key → 界面上的名字；精力不在 STAT_META 里，单独给它一个名字
+function statName(key) {
+  if (key === 'energy') return '精力';
+  return STAT_META[key] ? STAT_META[key].name : key;
+}
 
 const BUILDINGS = [
   { id: 'library', name: '图书馆', subtitle: '把未知，读成已知', x: 890, y: 100, w: 480, h: 250, doorX: 1130, doorY: 380, color: '#d68c69', roof: '#934f43', icon: 'LIBRARY', event: 'library' },
@@ -220,7 +227,7 @@ const ENDINGS = [
   { id: 'ordinary', title: '正在生长的普通大人', tag: '未来可期', text: '四年过去，你没有成为最耀眼的人，却认真走过了每一天。学位帽抛向天空的那一刻，你知道：人生才刚刚开始。', color: '#7d9275' }
 ];
 
-// 10 题题库，每学期轮换 5 题
+// 10 题题库，每次期末考按种子抽 5 题
 const EXAM_BANK = [
   { question: '面对一个没有标准答案的复杂问题，更合理的第一步是？', options: ['等待别人给出结论', '拆解问题并确认已知条件', '直接选择最熟悉的答案', '回避问题'], answer: 1 },
   { question: '团队项目临近截止却出现故障，哪种做法最有效？', options: ['隐瞒问题', '一个人承担全部工作', '同步信息并拆分验证任务', '立即放弃项目'], answer: 2 },
@@ -382,20 +389,807 @@ const CHAIN_EVENTS = {
   }
 };
 
-module.exports = { CHARACTERS, STAT_META, BUILDINGS, EVENTS, NPCS, ENDINGS, EXAM_BANK, REQUESTS, CHAIN_EVENTS, AFFINITY_TIERS, affinityTier, getExamQuestions, semesterLabel, YEAR_NAMES };
+// ============ 周目继承：一周目结束，可以带走一样东西 ============
+// type: attribute 属性型 / item 道具型；effect 作用于开局属性；
+// weeklyEnergy 每周额外恢复精力；affinityAll 所有同学初始好感；
+// unlock 是「上一周目达到什么条件才能在下一周目继承」，没达到就是灰色的。
+const LEGACY_OPTIONS = [
+  {
+    id: 'legacy-notes', name: '写满批注的错题本', type: 'attribute', icon: '知', color: '#5d7ea8',
+    effect: { knowledge: 8 }, effectText: '学识 +8',
+    desc: '上一周目你把四年的题来回做了两遍，错题旁边写满当时的想法。翻开它，像有人在耳边提醒。',
+    unlock: { stat: 'knowledge', at: 60 }, unlockText: '上一周目学识达到 60',
+    hiddenEvent: 'hidden-lib-margin'
+  },
+  {
+    id: 'legacy-wristband', name: '跑团的旧护腕', type: 'attribute', icon: '体', color: '#5b9272',
+    effect: { fitness: 8 }, weeklyEnergy: 4, effectText: '体魄 +8 · 每周多恢复 4 点精力',
+    desc: '护腕边缘已经起球，还留着塑胶跑道的味道。上一周目最后一圈，是你自己跑完的。',
+    unlock: { stat: 'fitness', at: 60 }, unlockText: '上一周目体魄达到 60',
+    hiddenEvent: 'hidden-gym-lap'
+  },
+  {
+    id: 'legacy-lamp', name: '修复室的旧台灯', type: 'item', icon: '行', color: '#ba8b48',
+    effect: { practice: 6 }, effectText: '实践 +6',
+    desc: '灯罩内侧有一小块被烤黄的痕迹。修书的人说过，慢下来才看得见细节。',
+    unlock: { stat: 'practice', at: 60 }, unlockText: '上一周目实践达到 60',
+    hiddenEvent: 'hidden-lab-drawer'
+  },
+  {
+    id: 'legacy-addressbook', name: '写满名字的通讯录', type: 'item', icon: '友', color: '#ae7b9f',
+    effect: { social: 4 }, affinityAll: 12, effectText: '人缘 +4 · 所有同学初始好感 +12',
+    desc: '每页写着一个名字和一句话。上一周目你花很久才明白，认识人比赢过人有意思。',
+    unlock: { stat: 'social', at: 60 }, unlockText: '上一周目人缘达到 60',
+    hiddenEvent: 'hidden-dorm-bed'
+  },
+  {
+    id: 'legacy-letter', name: '湖心岛没寄出的信', type: 'item', icon: '心', color: '#d88a75',
+    effect: { mood: 8 }, effectText: '心态 +8',
+    desc: '信封上没有收件人，只有一句「给下一个我」。那天湖面的风把它吹到了你手里。',
+    unlock: { playthrough: 1 }, unlockText: '完成过一次毕业（默认解锁）',
+    hiddenEvent: 'hidden-lake-letter'
+  }
+];
+
+// ============ 隐藏事件：只在继承了对应遗物的周目里出现 ============
+// requires 必须是某个 LEGACY_OPTIONS.id；after 是同一场景里要先完成的任务 key。
+const HIDDEN_EVENTS = {
+  library: [
+    {
+      id: 'hidden-lib-margin', scene: 'library', requires: 'legacy-notes', after: 'library:0',
+      title: '第 217 页的空白处', badge: '隐藏事件',
+      text: '翻错题本的时候，你停在第 217 页。空白处有一行极小的字，笔迹和你一模一样：「别在第三章卡太久，答案在第五章。」你想起来了——这是上一周目的你，在同一个深夜写下的。',
+      choices: [
+        { text: '听它的，直接翻到第五章', hint: '学识 +10 · 精力 -6', effects: { knowledge: 10, energy: -6 }, reply: '第五章的证明写得清清楚楚。你少熬了三个通宵，也第一次意识到：有些路，自己走过一次就够了。' },
+        { text: '合上本子，从头自己再推一遍', hint: '学识 +7 · 实践 +7 · 精力 -12', effects: { knowledge: 7, practice: 7, energy: -12 }, reply: '你花了一整晚重新推导。结论和批注上说的一模一样，但这一次，它真的长在你身上了。' },
+        { text: '把这一页撕下来，夹进新笔记', hint: '心态 +8 · 学识 +3', effects: { mood: 8, knowledge: 3 }, reply: '你把它夹进刚买的空白本子第一页。旧的答案可以留着，但新的本子要自己写。' }
+      ]
+    }
+  ],
+  gym: [
+    {
+      id: 'hidden-gym-lap', scene: 'gym', requires: 'legacy-wristband', after: 'gym:0',
+      title: '第七道的影子', badge: '隐藏事件',
+      text: '陆教练看着你手腕上的护腕，愣了一下：「上周也有个人戴这个，跑法跟你一模一样，连最后一百米加速的位置都一样。」他把秒表递给你，「今天你自己掐。」',
+      choices: [
+        { text: '照着记忆里的节奏，跑完四圈', hint: '体魄 +9 · 心态 +5 · 精力 -14', effects: { fitness: 9, mood: 5, energy: -14 }, reply: '秒表停在比上次快两秒的地方。你喘着气想，原来进步是可以被自己看见的。' },
+        { text: '把秒表还给教练，按今天的身体跑', hint: '体魄 +6 · 心态 +6 · 精力 -8', effects: { fitness: 6, mood: 6, energy: -8 }, reply: '你跑得比记忆里慢，但呼吸很稳。教练说：「这才是能跑四年的样子。」' }
+      ]
+    }
+  ],
+  lab: [
+    {
+      id: 'hidden-lab-drawer', scene: 'lab', requires: 'legacy-lamp', after: 'lab:0',
+      title: '抽屉里的第二版草稿', badge: '隐藏事件',
+      text: '台灯照到工位抽屉，里面压着一沓装订好的草稿——是上周目那个没做完的方案，第三页画着一条你从没想过的思路，旁边写着：「这次别在电源上省时间。」',
+      choices: [
+        { text: '顺着那条思路重做一版', hint: '实践 +10 · 学识 +4 · 精力 -12', effects: { practice: 10, knowledge: 4, energy: -12 }, reply: '这一次样机第一次通电就没炸。唐果盯着看了半天：「你是不是偷偷练过？」你笑而不语。' },
+        { text: '只挑最关键的一处改动实现', hint: '实践 +6 · 心态 +5', effects: { practice: 6, mood: 5 }, reply: '你没有照抄上一周目的答案，只借了它一个提醒。省下来的时间，你用来教唐果看懂那一段。' }
+      ]
+    }
+  ],
+  dorm: [
+    {
+      id: 'hidden-dorm-bed', scene: 'dorm', requires: 'legacy-addressbook', after: 'dorm:0',
+      title: '通讯录里空着的那一页', badge: '隐藏事件',
+      text: '通讯录翻到最后一页，只有一个名字和一串号码，没有备注。你想起来，上一周目你加了他，却始终没打过这个电话。宋小满凑过来看：「打一个呗？反正现在也没人查寝。」',
+      choices: [
+        { text: '拨过去，说一句「最近还好吗」', hint: '人缘 +9 · 心态 +5', effects: { social: 9, mood: 5 }, reply: '电话响到第七声才被接起。对面愣了一下，然后笑了：「你怎么现在才打。」你们聊了四十分钟，约好下周一起吃饭。' },
+        { text: '在那一页补上备注，然后合上本子', hint: '心态 +8 · 实践 +3', effects: { mood: 8, practice: 3 }, reply: '你写下「欠他一次联系」。有些账不算清也没关系，但记下来，就知道自己还有想见的人。' }
+      ]
+    }
+  ],
+  lake: [
+    {
+      id: 'hidden-lake-letter', scene: 'lake', requires: 'legacy-letter', after: 'lake:0',
+      title: '第二封信', badge: '隐藏事件',
+      text: '你带着那封没寄出的信回到长椅。风把信纸翻到背面，那里还有一段话，是上次没看到的那一面的末尾：「如果你读到这里，说明你又来了。这一次，别把四年都用来证明自己配得上什么。」',
+      choices: [
+        { text: '在背面补上这一周目的答案', hint: '心态 +10 · 学识 +4', effects: { mood: 10, knowledge: 4 }, reply: '你写：「我这次想试试，先照顾自己，再去赢。」写完把手伸出栏杆，让风把纸吹皱一点，像被时间读过。' },
+        { text: '折好信，重新埋回原来的地方', hint: '心态 +7 · 精力 +8', effects: { mood: 7, energy: 8 }, reply: '铁盒还在。你把信放回去，压上一块更平的石头。下一周目的人如果找到它，会知道自己被认真对待过。' }
+      ]
+    }
+  ]
+};
+// 第一轮扩展：每个场景从 2 个任务扩到 6 个（来自「最新版游戏」分支的 expansion.js）
+Object.entries(EXTRA_QUESTS).forEach(([sceneId, quests]) => {
+  if (!EVENTS[sceneId]) throw new Error(`未知扩展场景：${sceneId}`);
+  EVENTS[sceneId].quests.push(...quests);
+});
+
+// 第二轮扩展：每个任务再拆成 5 轮问答（前 4 轮只影响属性，第 5 轮才是最终选择）
+buildDialogueRounds(EVENTS);
+
+module.exports = { CHARACTERS, STAT_META, BUILDINGS, EVENTS, NPCS, ENDINGS, EXAM_BANK, REQUESTS, CHAIN_EVENTS, AFFINITY_TIERS, LEGACY_OPTIONS, HIDDEN_EVENTS, affinityTier, getExamQuestions, semesterLabel, YEAR_NAMES, statName };
+
+};
+modules['expansion'] = function(module, exports, require) {
+// 第一轮扩展：将每个场景从 2 个任务问答扩充到 6 个。
+const EXTRA_QUESTS = {
+  library: [
+    {
+      id: 'lib-3', title: '跨专业的一张书单',
+      text: '周予安正在准备一场跨学科分享，却对着社会学、设计和编程三堆书犯了难。“如果你只有两周，会怎么读？”他把选择权交给了你。',
+      choices: [
+        { text: '先找共同问题，再按主题筛选章节', hint: '学识 +7 · 实践 +4 · 精力 -10', effects: { knowledge: 7, practice: 4, energy: -10 }, reply: '你不再逐页苦读，而是让不同学科围绕同一个问题对话。分享那天，听众第一次发现这些领域竟能彼此解释。' },
+        { text: '邀请三个专业的同学各推荐一本', hint: '人缘 +7 · 学识 +4', effects: { social: 7, knowledge: 4 }, reply: '一张书单变成了十个人的思想接力。你收获的不只是书，还有一群可以持续请教的伙伴。' }
+      ]
+    },
+    {
+      id: 'lib-4', title: '被遗忘的读书笔记',
+      text: '你在还书箱里发现一本写满批注的笔记，扉页只有一个模糊的姓氏。管理员说，失主可能正为下周的答辩焦头烂额。',
+      choices: [
+        { text: '根据批注里的线索寻找失主', hint: '实践 +6 · 人缘 +5 · 精力 -8', effects: { practice: 6, social: 5, energy: -8 }, reply: '你沿着课程号和借阅记录找到了失主。对方接过笔记时如释重负，坚持请你喝了一杯热咖啡。' },
+        { text: '先整理公开无隐私的阅读方法再归还', hint: '学识 +6 · 心态 +4', effects: { knowledge: 6, mood: 4 }, reply: '你把那些巧妙的阅读方法整理成匿名卡片，留在公共书架。一份陌生人的努力，因此照亮了更多人。' }
+      ]
+    },
+    {
+      id: 'lib-5', title: '二十四小时自习室的灯',
+      text: '考试周将至，自习室通宵开放。有人打算连续熬三晚，有人趴在桌上焦虑得看不进一个字。你也在安排自己的复习节奏。',
+      choices: [
+        { text: '制定睡眠优先的间隔复习计划', hint: '学识 +6 · 心态 +6 · 精力 +4', effects: { knowledge: 6, mood: 6, energy: 4 }, reply: '你用短周期回忆代替漫长硬撑。走出自习室时，你依然清醒，也终于把“休息”写进了努力的一部分。' },
+        { text: '组织互助小组，轮流讲解薄弱章节', hint: '人缘 +6 · 学识 +5 · 精力 -8', effects: { social: 6, knowledge: 5, energy: -8 }, reply: '每个人讲懂一个问题，也听懂了五个问题。凌晨的灯依旧亮着，但焦虑已经被彼此的解释声冲淡。' }
+      ]
+    },
+    {
+      id: 'lib-6', title: '毕业书单上的最后一本',
+      text: '图书馆发起“给未来留一本书”活动。你只能推荐一本陪伴过自己的书，并写下一段会留给后来者的话。',
+      choices: [
+        { text: '推荐改变过自己的专业经典', hint: '学识 +8 · 心态 +3', effects: { knowledge: 8, mood: 3 }, reply: '你写下第一次读懂它时的震动。多年后，也许某个迷茫的人会因为这段话，重新相信知识的力量。' },
+        { text: '推荐陪伴低谷时期的文学作品', hint: '心态 +8 · 人缘 +3', effects: { mood: 8, social: 3 }, reply: '你没有讲大道理，只诚实写下它如何陪自己走过低谷。文字落在卡片上，也成为给陌生人的一个拥抱。' }
+      ]
+    }
+  ],
+  classroom: [
+    {
+      id: 'cls-3', title: '一张没有标准答案的试卷',
+      text: '许老师发下一份特殊作业：为学校的一处真实问题提出改进方案。没有模板，没有唯一答案，下周公开答辩。',
+      choices: [
+        { text: '先访谈使用者，再确定问题定义', hint: '实践 +7 · 人缘 +4 · 精力 -10', effects: { practice: 7, social: 4, energy: -10 }, reply: '十几段访谈推翻了你们最初的设想，却让真正的问题浮出水面。答辩时，每一句判断都有真实声音作支撑。' },
+        { text: '查阅案例，用数据建立分析模型', hint: '学识 +8 · 实践 +3 · 精力 -10', effects: { knowledge: 8, practice: 3, energy: -10 }, reply: '你把散乱的现象变成清晰的图表。老师提醒你别迷信模型，而你学会了让证据与常识彼此校验。' }
+      ]
+    },
+    {
+      id: 'cls-4', title: '和不同意见坐在一起',
+      text: '课堂辩论中，你和同桌的观点几乎完全相反。气氛渐渐紧张，许老师却宣布：下节课，你们必须交换立场。',
+      choices: [
+        { text: '认真为对方立场寻找证据', hint: '学识 +6 · 心态 +6', effects: { knowledge: 6, mood: 6 }, reply: '当你能流畅说出“对手”的理由，争论忽然不再是为了赢。你们仍保留观点，却真正理解了彼此。' },
+        { text: '课后约同桌一起还原分歧来源', hint: '人缘 +7 · 实践 +4', effects: { social: 7, practice: 4 }, reply: '你们发现分歧并非来自态度，而是不同的经历。那次谈话之后，你们成了最敢互相质疑的学习搭档。' }
+      ]
+    },
+    {
+      id: 'cls-5', title: '临时空出来的一节课',
+      text: '外地嘉宾临时缺席，整节课空了出来。许老师问全班：“如果交给你们，这四十五分钟最值得做什么？”',
+      choices: [
+        { text: '组织每人三分钟的知识快闪分享', hint: '人缘 +6 · 学识 +4 · 心态 +3', effects: { social: 6, knowledge: 4, mood: 3 }, reply: '有人讲星座，有人讲桥梁，有人讲家乡方言。你第一次发现，每位普通同学都藏着一座小小的博物馆。' },
+        { text: '带大家把课程知识做成思维导图', hint: '学识 +7 · 实践 +5 · 精力 -6', effects: { knowledge: 7, practice: 5, energy: -6 }, reply: '零散的概念被连成一张网。下课铃响时，没有人急着离开，因为大家终于看见了这门课的全貌。' }
+      ]
+    },
+    {
+      id: 'cls-6', title: '最后一次课堂提问',
+      text: '课程结束前，许老师允许每个人问一个“一直没敢问的问题”。教室很安静，你想起那个困扰自己很久的选择。',
+      choices: [
+        { text: '追问如何面对长期努力后的失败', hint: '心态 +8 · 学识 +3', effects: { mood: 8, knowledge: 3 }, reply: '老师没有给你成功学答案，只分享了自己转行与重来。你第一次明白，失败也可以是一段严肃而宝贵的人生经验。' },
+        { text: '请教怎样把兴趣变成长期能力', hint: '实践 +6 · 学识 +5', effects: { practice: 6, knowledge: 5 }, reply: '你们谈到作品、反馈和长期主义。下课后，你把答案拆成了未来三个月可以真正执行的计划。' }
+      ]
+    }
+  ],
+  lab: [
+    {
+      id: 'lab-3', title: '用户说“不好用”',
+      text: '你们引以为傲的校园助手，在试用中只得到一句“太麻烦”。唐果有些不服气，你却注意到测试者反复停在同一个页面。',
+      choices: [
+        { text: '记录完整操作路径，重新设计流程', hint: '实践 +8 · 学识 +3 · 精力 -12', effects: { practice: 8, knowledge: 3, energy: -12 }, reply: '你们删去一半按钮，把三步合成一步。新版试用时，测试者没有称赞，却自然地完成了任务——这是最好的答案。' },
+        { text: '邀请不同年级同学参加焦点访谈', hint: '人缘 +6 · 实践 +5', effects: { social: 6, practice: 5 }, reply: '新生、毕业生和留学生提出了截然不同的需求。你们终于明白，所谓用户，从来不是抽象的一个词。' }
+      ]
+    },
+    {
+      id: 'lab-4', title: '比赛之外的另一种胜利',
+      text: '作品止步校赛复赛，但一家社区服务站看中了你们的原型，希望把它用于真实志愿服务。团队需要决定是否继续。',
+      choices: [
+        { text: '转向真实场景，做一个月驻点测试', hint: '实践 +9 · 人缘 +4 · 精力 -14', effects: { practice: 9, social: 4, energy: -14 }, reply: '没有奖杯，却有越来越多人每天使用它。你在服务记录里看见了比名次更持久的价值。' },
+        { text: '复盘技术路线，为下一届比赛蓄力', hint: '学识 +7 · 心态 +5', effects: { knowledge: 7, mood: 5 }, reply: '你们把失败拆成一页页可改进的清单。离场不是结束，而是下一次出发时更清醒的起点。' }
+      ]
+    },
+    {
+      id: 'lab-5', title: '午夜实验室的安全警报',
+      text: '深夜测试时，设备突然发出焦味并触发警报。距离演示只剩十二小时，所有人都在等你决定下一步。',
+      choices: [
+        { text: '立即断电上报，按安全流程排查', hint: '实践 +7 · 心态 +5 · 精力 -6', effects: { practice: 7, mood: 5, energy: -6 }, reply: '你们保住了设备，也守住了底线。演示虽然简化，却没人再质疑你的判断——可靠比冒险更值得信任。' },
+        { text: '启用备用模块并联系老师远程协助', hint: '学识 +5 · 人缘 +5 · 实践 +4', effects: { knowledge: 5, social: 5, practice: 4 }, reply: '你们没有独自逞强，而是让经验与预案发挥作用。天亮时，备用系统稳定运行，团队也学会了敬畏流程。' }
+      ]
+    },
+    {
+      id: 'lab-6', title: '把第一次留给后来人',
+      text: '你即将从创客空间毕业。唐果提议，把那些踩过的坑留给下一届，而不是只展示最成功的作品。',
+      choices: [
+        { text: '制作失败案例库和可复现实验教程', hint: '学识 +6 · 实践 +7 · 精力 -8', effects: { knowledge: 6, practice: 7, energy: -8 }, reply: '每一份报错截图都配上定位过程。后来的人会少走一些弯路，也会更勇敢地面对自己的第一次失败。' },
+        { text: '带新成员完成一次完整的小型项目', hint: '人缘 +7 · 实践 +5 · 心态 +3', effects: { social: 7, practice: 5, mood: 3 }, reply: '你忍住替他们动手的冲动，只在关键处提问。新成员独立完成作品时，你看见了传承真正发生的样子。' }
+      ]
+    }
+  ],
+  canteen: [
+    {
+      id: 'can-3', title: '一份被送错的晚餐',
+      text: '晚高峰里，你拿到的餐并不是自己点的。窗口前排着长队，后厨忙得团团转，而那份餐的原主人正四处寻找。',
+      choices: [
+        { text: '主动核对订单，协助窗口理顺出餐', hint: '实践 +6 · 人缘 +5 · 精力 -6', effects: { practice: 6, social: 5, energy: -6 }, reply: '几张便签和一句清晰报号让队伍重新流动。阿姨终于能抬头笑一笑，你也吃到了那份迟来的晚餐。' },
+        { text: '找到原主人，商量交换并平分两份菜', hint: '人缘 +7 · 心态 +4', effects: { social: 7, mood: 4 }, reply: '一场小混乱变成了拼桌晚餐。你们尝到彼此推荐的菜，也意外收获了一个新朋友。' }
+      ]
+    },
+    {
+      id: 'can-4', title: '光盘行动的七天实验',
+      text: '食堂公告栏贴出“减少剩餐”的倡议，但响应者寥寥。阿岚问你，能不能让这件小事变得不那么像说教。',
+      choices: [
+        { text: '记录浪费数据，设计小份菜建议', hint: '学识 +5 · 实践 +6 · 精力 -8', effects: { knowledge: 5, practice: 6, energy: -8 }, reply: '你们用真实数据说服窗口推出半份组合。改变不是来自口号，而是来自一个更方便的选择。' },
+        { text: '发起宿舍打卡和创意剩菜改造分享', hint: '人缘 +7 · 心态 +4 · 实践 +3', effects: { social: 7, mood: 4, practice: 3 }, reply: '七天里，越来越多餐盘干净地回到回收处。善意被做成有趣的活动，就更容易成为日常。' }
+      ]
+    },
+    {
+      id: 'can-5', title: '家乡味道投票日',
+      text: '食堂准备推出“家乡味道周”，每个窗口只能留下一道菜。阿岚希望你帮忙，让来自不同地方的人都被认真听见。',
+      choices: [
+        { text: '组织试吃评审，兼顾口味与制作成本', hint: '实践 +7 · 人缘 +4', effects: { practice: 7, social: 4 }, reply: '评分表上既有味道，也有价格和出餐效率。最终菜单不完美，却让每个人都知道自己的选择被尊重。' },
+        { text: '收集菜品背后的家乡故事做成桌卡', hint: '心态 +6 · 人缘 +6', effects: { mood: 6, social: 6 }, reply: '一道普通面食背后，是某个人清晨出发的车站。吃饭的人放慢了速度，食堂也多了理解彼此的温度。' }
+      ]
+    },
+    {
+      id: 'can-6', title: '深夜自习后的热汤',
+      text: '寒潮突然到来，晚归同学在食堂门口瑟瑟发抖。后厨还剩一些食材，阿姨想煮一锅热汤，却缺人帮忙通知和分发。',
+      choices: [
+        { text: '帮忙掌勺分装，守住食品卫生流程', hint: '体魄 +5 · 实践 +6 · 精力 -10', effects: { fitness: 5, practice: 6, energy: -10 }, reply: '你洗菜、分装、擦桌，忙到额头冒汗。热汤送到每个人手里时，寒夜似乎也没那么冷了。' },
+        { text: '联系各寝室长，有序通知需要的人', hint: '人缘 +7 · 实践 +4 · 心态 +2', effects: { social: 7, practice: 4, mood: 2 }, reply: '没有拥挤，也没有遗漏。最后一碗汤留给忙碌一晚的你，那是这个冬夜最踏实的味道。' }
+      ]
+    }
+  ],
+  dorm: [
+    {
+      id: 'dor-3', title: '熄灯后的不同作息',
+      text: '有人要早起晨跑，有人习惯深夜写代码，寝室里的矛盾终于因为一盏台灯爆发。四个人都等着你表态。',
+      choices: [
+        { text: '组织寝室会议，约定安静时段和灯光规则', hint: '人缘 +7 · 实践 +5', effects: { social: 7, practice: 5 }, reply: '你们没有要求谁彻底改变，而是为彼此留出边界。那张共同写下的寝室公约，让生活重新变得轻松。' },
+        { text: '先分别倾听，再帮大家找到折中方案', hint: '心态 +6 · 人缘 +6', effects: { mood: 6, social: 6 }, reply: '争吵背后其实是疲惫和压力。被认真听见以后，每个人都愿意退让半步，寝室终于有了真正的安静。' }
+      ]
+    },
+    {
+      id: 'dor-4', title: '阳台上的小小花园',
+      text: '宋小满抱回几盆快枯萎的绿植，提议把空荡荡的阳台改造成寝室花园，可期末周也近在眼前。',
+      choices: [
+        { text: '查阅养护方法，制作轮值浇水表', hint: '学识 +4 · 实践 +6 · 心态 +3', effects: { knowledge: 4, practice: 6, mood: 3 }, reply: '你们给每盆植物写下名字和习性。新叶冒出来的那天，寝室里像多了一件值得共同期待的小事。' },
+        { text: '一起打扫阳台，办一场春日茶话会', hint: '体魄 +4 · 人缘 +5 · 心态 +4', effects: { fitness: 4, social: 5, mood: 4 }, reply: '灰尘被清走，旧椅子擦洗干净。你们在阳光下喝茶聊天，忙碌生活里终于有了一处可以呼吸的角落。' }
+      ]
+    },
+    {
+      id: 'dor-5', title: '旧物箱里的四年',
+      text: '大扫除时，你们翻出军训帽、第一张课表和没送出去的明信片。东西越来越多，寝室必须决定哪些留下。',
+      choices: [
+        { text: '分类捐赠回收，只保留真正使用的物品', hint: '实践 +7 · 体魄 +3 · 精力 -8', effects: { practice: 7, fitness: 3, energy: -8 }, reply: '旧书去了有需要的人手里，闲置电器重新工作。空间变得清爽，你也学会与拥有过的日子好好告别。' },
+        { text: '制作寝室纪念册，为每件旧物写故事', hint: '心态 +8 · 人缘 +4', effects: { mood: 8, social: 4 }, reply: '物品仍然会被清理，故事却留了下来。翻到最后那页，你们给未来的寝室成员写下了一封欢迎信。' }
+      ]
+    },
+    {
+      id: 'dor-6', title: '毕业前夜的一条未读消息',
+      text: '毕业前夜，曾经闹过矛盾的室友在群里发来一句“睡了吗”。四年的回忆涌上来，你决定如何回应。',
+      choices: [
+        { text: '认真聊开当年的误会，也向彼此道别', hint: '心态 +8 · 人缘 +6', effects: { mood: 8, social: 6 }, reply: '没有谁被逼着原谅，但你们都终于说出了当年没说出口的话。天亮时，告别不再带着沉重的省略号。' },
+        { text: '约大家最后吃一次早餐，不谈遗憾', hint: '人缘 +7 · 心态 +5', effects: { social: 7, mood: 5 }, reply: '豆浆、包子和熟悉的笑闹声，替你们完成了和解。不是所有关系都需要总结，有些只需要好好告别。' }
+      ]
+    }
+  ],
+  gym: [
+    {
+      id: 'gym-3', title: '体测前的十四天',
+      text: '体测只剩两周，你的耐力成绩仍不理想。陆教练提醒：“突击不是拼命，是学会安排恢复。”',
+      choices: [
+        { text: '按心率制定间歇训练与睡眠计划', hint: '体魄 +8 · 学识 +3 · 精力 -10', effects: { fitness: 8, knowledge: 3, energy: -10 }, reply: '你没有每天跑到力竭，却在稳定训练里看见了进步。体测那天，你第一次相信科学比硬撑更有力量。' },
+        { text: '和同学组成互测互助训练营', hint: '体魄 +5 · 人缘 +6 · 精力 -8', effects: { fitness: 5, social: 6, energy: -8 }, reply: '有人计时，有人陪跑，有人提醒拉伸。成绩提高之外，你们还收获了一群会在操场等你的伙伴。' }
+      ]
+    },
+    {
+      id: 'gym-4', title: '雨中的球场裁判',
+      text: '友谊赛临时缺裁判，双方因为一次判罚争得面红耳赤。陆教练把记录表递给你：“敢不敢试试？”',
+      choices: [
+        { text: '先统一规则，再公正完成剩余比赛', hint: '实践 +6 · 心态 +5 · 人缘 +3', effects: { practice: 6, mood: 5, social: 3 }, reply: '你承认了一次误判，也坚持了一次关键判罚。比赛结束时，双方都来和你握手——公正不是从不出错，而是始终一致。' },
+        { text: '邀请双方队长共同复核争议回合', hint: '人缘 +7 · 实践 +4', effects: { social: 7, practice: 4 }, reply: '你们把情绪变成可以讨论的事实。最后比分已没人太在意，因为比赛重新回到了尊重与快乐。' }
+      ]
+    },
+    {
+      id: 'gym-5', title: '不为比赛的运动社团',
+      text: '很多同学想运动，却因为“太差”“坚持不了”不敢加入跑团。陆教练想做一个完全没有成绩压力的新项目。',
+      choices: [
+        { text: '设计低门槛的分级课程与恢复指导', hint: '体魄 +6 · 实践 +5 · 学识 +3', effects: { fitness: 6, practice: 5, knowledge: 3 }, reply: '走路组、慢跑组和体能组同时出发。没有人被落下，运动第一次对每个人都露出了欢迎的表情。' },
+        { text: '发起音乐夜走和好友结伴计划', hint: '人缘 +6 · 心态 +5 · 体魄 +3', effects: { social: 6, mood: 5, fitness: 3 }, reply: '歌单、笑声和晚风让操场热闹起来。有人不是为了变强而来，却在这里慢慢变成了更健康的自己。' }
+      ]
+    },
+    {
+      id: 'gym-6', title: '最后一次冲线之后',
+      text: '毕业跑的终点就在眼前。陆教练没有催你加速，只问：“四年里，身体教会你的最重要的事是什么？”',
+      choices: [
+        { text: '全力冲线，感谢那个没有放弃的自己', hint: '体魄 +9 · 心态 +4 · 精力 -14', effects: { fitness: 9, mood: 4, energy: -14 }, reply: '你带着四年的汗水冲过终点。成绩不再重要，重要的是你已经知道如何一次次从疲惫里站起来。' },
+        { text: '放慢脚步，和一路相伴的人共同抵达', hint: '人缘 +7 · 心态 +6 · 体魄 +3', effects: { social: 7, mood: 6, fitness: 3 }, reply: '你们并肩越过终点，没有一个人被落下。那张气喘吁吁的合影，比任何奖牌都更像青春。' }
+      ]
+    }
+  ],
+  club: [
+    {
+      id: 'clu-3', title: '招新摊位前无人问津',
+      text: '社团招新开始半天，摊位前仍冷冷清清。顾星野准备加大音响音量，你却觉得问题可能不在声音大小。',
+      choices: [
+        { text: '设计一分钟互动体验，让路人先参与', hint: '实践 +7 · 人缘 +5 · 精力 -8', effects: { practice: 7, social: 5, energy: -8 }, reply: '路过的人开始停下尝试，笑声比音响更有效。你们不再急着介绍自己，而是先让每个人感受社团的快乐。' },
+        { text: '访谈路人，重新写一句清楚的招新介绍', hint: '人缘 +6 · 学识 +4 · 实践 +3', effects: { social: 6, knowledge: 4, practice: 3 }, reply: '“零基础也能完成一次演出”取代了空泛口号。真正需要的人，终于看懂了这里为什么值得加入。' }
+      ]
+    },
+    {
+      id: 'clu-4', title: '预算只有原来的一半',
+      text: '年度演出预算突然被削减一半。服装、灯光和场地只能保留两项，团队争执不下，演出又不能取消。',
+      choices: [
+        { text: '重排预算，优先保障安全与核心体验', hint: '实践 +8 · 学识 +4 · 精力 -8', effects: { practice: 8, knowledge: 4, energy: -8 }, reply: '你们删掉炫技环节，把有限预算花在真正影响观众的地方。演出不奢华，却完整、真诚而安全。' },
+        { text: '发动校内外合作，用共创置换资源', hint: '人缘 +8 · 实践 +4 · 心态 +2', effects: { social: 8, practice: 4, mood: 2 }, reply: '摄影社记录演出，设计社制作海报，校友提供旧灯具。资源没有凭空增加，连接却让可能变多了。' }
+      ]
+    },
+    {
+      id: 'clu-5', title: '聚光灯之外的成员',
+      text: '演出结束后，大家围着主演庆祝，一位负责道具的同学却悄悄提前离开。你想起他连续三周都没有缺席。',
+      choices: [
+        { text: '在复盘中让每位幕后成员都被具体感谢', hint: '人缘 +8 · 心态 +5', effects: { social: 8, mood: 5 }, reply: '你说出每个人做过的小事，而不是一句笼统的“大家辛苦”。那位同学抬起头，眼里重新有了光。' },
+        { text: '建立轮岗机制，让成员体验不同位置', hint: '实践 +7 · 人缘 +4', effects: { practice: 7, social: 4 }, reply: '演员尝试搬道具，灯光师走上舞台。理解不再停留在口头，团队也开始真正看见彼此。' }
+      ]
+    },
+    {
+      id: 'clu-6', title: '毕业后还会继续的作品',
+      text: '社团想把四年积累做成一个能持续更新的公共作品，而不是毕业即散场。顾星野邀请你提出最后一份方案。',
+      choices: [
+        { text: '建立开放素材库和标准创作手册', hint: '学识 +5 · 实践 +7 · 精力 -8', effects: { knowledge: 5, practice: 7, energy: -8 }, reply: '海报、乐谱、流程和复盘都被整理归档。即使熟悉的人离开，新的创作者也能接着把故事写下去。' },
+        { text: '发起校友与在校生共同创作计划', hint: '人缘 +8 · 心态 +5 · 实践 +3', effects: { social: 8, mood: 5, practice: 3 }, reply: '不同年份的人在同一份作品里留下笔迹。毕业不再是退出群聊，而成为另一种继续参与的方式。' }
+      ]
+    }
+  ],
+  lake: [
+    {
+      id: 'lake-3', title: '湖边捡到的录音笔',
+      text: '你在长椅下发现一支录音笔，里面是一位毕业生未完成的校园声音采集：雨声、铃声、食堂喧闹，还有一段欲言又止的自白。',
+      choices: [
+        { text: '设法联系失主，把未完成的故事还给他', hint: '人缘 +7 · 实践 +4', effects: { social: 7, practice: 4 }, reply: '失主已经远在他乡。听见旧日校园的声音，他决定重新完成作品，而你成了第一位认真倾听的人。' },
+        { text: '征得同意后补录四季声音，完成作品', hint: '实践 +7 · 心态 +5 · 精力 -8', effects: { practice: 7, mood: 5, energy: -8 }, reply: '你在不同季节回到湖边。作品完成时，陌生人的大学与你的大学，在声音里温柔地接上了轨。' }
+      ]
+    },
+    {
+      id: 'lake-4', title: '一次没有手机的日落',
+      text: '最近你总被消息牵着走。湖边告示牌上写着一项挑战：把手机寄存一小时，只带走一张空白卡片。',
+      choices: [
+        { text: '安静看完日落，写下身体与情绪的感受', hint: '心态 +10 · 精力 +8', effects: { mood: 10, energy: 8 }, reply: '没有拍照，也没有错过什么。你重新听见风声和自己的呼吸，焦虑在一小时里慢慢松开了手。' },
+        { text: '邀请一位朋友同行，约定互不查看手机', hint: '人缘 +7 · 心态 +6 · 精力 +5', effects: { social: 7, mood: 6, energy: 5 }, reply: '你们聊了很多平时被表情包带过的话题。日落结束时，彼此都比来时更了解对方一点。' }
+      ]
+    },
+    {
+      id: 'lake-5', title: '校园里的无障碍小路',
+      text: '一场雨后，你注意到湖边施工围挡让轮椅通行变得困难。同行者说“绕一点就好”，你却停下了脚步。',
+      choices: [
+        { text: '实地记录路线，整理问题提交校方', hint: '实践 +8 · 学识 +4 · 精力 -8', effects: { practice: 8, knowledge: 4, energy: -8 }, reply: '你拍下高差、标出绕行距离，并持续跟进。新通道开放那天，你真正理解便利应由所有人共享。' },
+        { text: '邀请不同需求的同学一起重走校园', hint: '人缘 +7 · 实践 +5 · 心态 +3', effects: { social: 7, practice: 5, mood: 3 }, reply: '熟悉的校园在不同视角下变得陌生。你们共同绘制的友好地图，让后来的人少走许多不必要的弯路。' }
+      ]
+    },
+    {
+      id: 'lake-6', title: '留给十年后的一道题',
+      text: '湖边新建了一面毕业留言墙。别人写下职位、城市和薪资目标，你却迟迟不知道该留下什么。',
+      choices: [
+        { text: '写下想成为怎样的人，而非拥有什么', hint: '心态 +9 · 学识 +3', effects: { mood: 9, knowledge: 3 }, reply: '你写下诚实、好奇和勇敢。它们不是可量化的目标，却会在未来每一次选择里提醒你为何出发。' },
+        { text: '写下希望仍与哪些人保持真诚联系', hint: '人缘 +8 · 心态 +6', effects: { social: 8, mood: 6 }, reply: '你写下几个名字，也写下“记得主动”。未来也许遥远，但珍惜眼前人是现在就能做到的答案。' }
+      ]
+    }
+  ]
+};
+
+// 第二轮扩展：将每个场景从 6 个任务问答扩充到 8 个。
+EXTRA_QUESTS.library.push(
+  {
+    id: 'lib-7', title: '无人认领的研究笔记',
+    text: '自习桌下有一本写满公式的笔记，页边贴满颜色不同的索引签。周予安认出那是一位转专业学姐留下的，但她已离校两周。',
+    choices: [
+      { text: '整理核心思路，做成可公开的学习导图', hint: '学识 +7 · 实践 +5 · 精力 -8', effects: { knowledge: 7, practice: 5, energy: -8 }, reply: '你把散落的推导整理成一张清晰的地图。后来它成为低年级最受欢迎的学习资料，扉页上仍保留着学姐的署名。' },
+      { text: '联系学姐并征得同意后再归档分享', hint: '人缘 +7 · 学识 +4', effects: { social: 7, knowledge: 4 }, reply: '学姐收到消息后很惊讶，也很开心。一次简单交接，让知识和善意都没有被遗忘。' }
+    ]
+  },
+  {
+    id: 'lib-8', title: '闭馆前最后一次巡视',
+    text: '毕业前夜，你被邀请作为志愿者完成最后一次闭馆巡视。走廊比平日安静，每张桌子都像盛着一段没有说出口的青春。',
+    choices: [
+      { text: '坐在常坐的位置，认真回顾四年变化', hint: '心态 +9 · 学识 +3', effects: { mood: 9, knowledge: 3 }, reply: '闭馆音乐响起时，你忽然发现自己已经不再害怕未知。图书馆留给你的最后一课，是温柔地走向下一章。' },
+      { text: '写一张感谢卡留给图书馆和后来的人', hint: '心态 +8 · 人缘 +4', effects: { mood: 8, social: 4 }, reply: '卡片夹在公共书架最显眼的位置。明年秋天，某个新生也许会因那句“慢慢来，来得及”少一分慌张。' }
+    ]
+  }
+);
+EXTRA_QUESTS.classroom.push(
+  {
+    id: 'cls-7', title: '互相批改的一门课',
+    text: '许老师宣布期末作业由同学互评。你抽到一份观点完全相反的论文，而对方也恰好读到了你的作品。',
+    choices: [
+      { text: '先指出最有价值的部分，再提出具体疑问', hint: '学识 +6 · 心态 +6', effects: { knowledge: 6, mood: 6 }, reply: '你学会了让批评从理解开始。对方也在评语里认真回应你的逻辑，一篇作业变成了双向成长。' },
+      { text: '约作者当面讨论，交换彼此证据', hint: '人缘 +7 · 学识 +4', effects: { social: 7, knowledge: 4 }, reply: '争论持续了一小时，却没有一句指责。走出教室时，你们都拥有了比原稿更完整的答案。' }
+    ]
+  },
+  {
+    id: 'cls-8', title: '一节由学生讲的课',
+    text: '课程最后一天，许老师把讲台让给你们：“今天每人只讲一件自己真正学会了的事。”名单最后一个是你的名字。',
+    choices: [
+      { text: '分享学会提问比找到答案更重要', hint: '学识 +6 · 心态 +7', effects: { knowledge: 6, mood: 7 }, reply: '你说起那些曾让你困惑的问题，以及它们如何改变了你。许老师在最后一排笑着点头。' },
+      { text: '用三分钟复盘一次失败的小组项目', hint: '实践 +7 · 心态 +5', effects: { practice: 7, mood: 5 }, reply: '你第一次把失败讲得平静而具体。教室里安静下来，你知道这堂课也会成为别人的参照。' }
+    ]
+  }
+);
+EXTRA_QUESTS.lab.push(
+  {
+    id: 'lab-7', title: '效率之外的伦理边界',
+    text: '新功能可以显著提高效率，但可能让少数用户承担额外风险。团队意见分裂，距离演示只剩一天，唐果把最终选择权交给了你。',
+    choices: [
+      { text: '坚持完善安全策略，哪怕功能缩减', hint: '实践 +7 · 学识 +4 · 心态 +4', effects: { practice: 7, knowledge: 4, mood: 4 }, reply: '你们删掉了最有噱头、却风险最大的部分。演示没有最惊艳，却让评委记住了“克制而可靠”这个词。' },
+      { text: '组织伦理评审，寻找兼顾价值的折中方案', hint: '人缘 +6 · 学识 +5 · 实践 +4', effects: { social: 6, knowledge: 5, practice: 4 }, reply: '不同观点被放进同一个框架里讨论。最终方案并不完美，却让每个受影响的人都得到了认真考虑。' }
+    ]
+  },
+  {
+    id: 'lab-8', title: '演示日前的最后一块拼图',
+    text: '校园创新展示开始前两小时，样机的交互界面突然崩溃。团队连续调试无果，观众已经开始入场。',
+    choices: [
+      { text: '启用离线演示模式，保证核心功能展示', hint: '实践 +8 · 心态 +4 · 精力 -8', effects: { practice: 8, mood: 4, energy: -8 }, reply: '你放弃了花哨效果，把最核心的价值清楚呈现出来。有人问起故障，你坦然说明，反而赢得更多信任。' },
+      { text: '分工排查底层依赖，留人准备口头讲解', hint: '学识 +6 · 人缘 +5 · 实践 +4', effects: { knowledge: 6, social: 5, practice: 4 }, reply: '界面在开场前十分钟恢复，讲解也已打磨完整。那一刻，你第一次感受到团队预案的价值。' }
+    ]
+  }
+);
+EXTRA_QUESTS.canteen.push(
+  {
+    id: 'can-7', title: '深夜的共享厨房',
+    text: '考试周深夜，食堂开放了一间共享厨房，让留校同学简单做饭。有人留下食材，有人留下说明书，也有人只留了一张“谢谢”便签。',
+    choices: [
+      { text: '制定清洁轮值和食材补充规则', hint: '实践 +7 · 人缘 +5 · 精力 -6', effects: { practice: 7, social: 5, energy: -6 }, reply: '小小的厨房运转得井井有条。热汤和规则一样，都是寒冬里最踏实的安慰。' },
+      { text: '教大家做一道自己的家乡菜', hint: '人缘 +7 · 心态 +5 · 实践 +3', effects: { social: 7, mood: 5, practice: 3 }, reply: '有人帮你切菜，有人记下配方，也有人吃到想家。厨房里的香气，让考试周不再只有压力。' }
+    ]
+  },
+  {
+    id: 'can-8', title: '突击检查前的十分钟',
+    text: '后厨突然接到临时食品安全检查。一位兼职同学紧张得手足无措，存储标签和记录表都还没整理完。',
+    choices: [
+      { text: '按流程补全记录，并主动说明真实情况', hint: '实践 +8 · 心态 +4', effects: { practice: 8, mood: 4 }, reply: '检查员没有为难你们，反而表扬记录完整。真实有时比临时粉饰更可靠。' },
+      { text: '分工整理样品、标签和留档，稳定现场秩序', hint: '体魄 +4 · 实践 +7 · 精力 -8', effects: { fitness: 4, practice: 7, energy: -8 }, reply: '十分钟里，你们把所有散落事项理顺。阿岚笑着说，原来食堂的后台也像一次团队协作实验。' }
+    ]
+  }
+);
+EXTRA_QUESTS.dorm.push(
+  {
+    id: 'dor-7', title: '停电后的寝室夜谈',
+    text: '暴雨导致整栋楼突然停电。手机电量所剩无几，你们点上应急灯，四个人第一次放下屏幕，真正聊起了生活。',
+    choices: [
+      { text: '组织一场不插电的寝室故事会', hint: '心态 +9 · 人缘 +5', effects: { mood: 9, social: 5 }, reply: '从童年糗事聊到未来恐惧，笑声和烛光一起摇晃。电力恢复后，你们反而有点舍不得结束。' },
+      { text: '检查楼道并帮邻居传递物资', hint: '体魄 +5 · 人缘 +6 · 实践 +3', effects: { fitness: 5, social: 6, practice: 3 }, reply: '你拎着应急灯跑上跑下，把电池和手电分给需要的寝室。那晚整层楼都记住了 412 的敲门声。' }
+    ]
+  },
+  {
+    id: 'dor-8', title: '最后一张值日表',
+    text: '毕业前，你们重新排了一张值日表，负责把这间住了四年的寝室整理到可以交接的状态。每个人都不由得慢了下来。',
+    choices: [
+      { text: '认真修补墙面、整理物品并完成交接', hint: '实践 +8 · 心态 +5 · 精力 -8', effects: { practice: 8, mood: 5, energy: -8 }, reply: '你们把修好的台灯、补充的挂钩和一张欢迎便签留给下一届。离开前，你回头看了一眼，像与四年郑重告别。' },
+      { text: '给未来的住客留下一份生活指南', hint: '人缘 +7 · 学识 +4 · 心态 +3', effects: { social: 7, knowledge: 4, mood: 3 }, reply: '指南上写着水电位置、采光时间和附近好吃的小店。素未谋面的人，也会因这间屋子产生连接。' }
+    ]
+  }
+);
+EXTRA_QUESTS.gym.push(
+  {
+    id: 'gym-7', title: '泳道尽头的一步',
+    text: '你一直想克服怕水，却总在泳池边停下。陆教练把浮板递给你：“今天不追求会游，只追求比昨天多走一步。”',
+    choices: [
+      { text: '从浅水区开始，按教练步骤慢慢练习', hint: '体魄 +8 · 心态 +7 · 精力 -10', effects: { fitness: 8, mood: 7, energy: -10 }, reply: '你终于松开池边，让身体稳稳浮起来。水面仍在晃动，但你已经不再被恐惧牵着走。' },
+      { text: '请会游泳的同学陪伴并互相记录进步', hint: '人缘 +7 · 体魄 +5 · 心态 +4', effects: { social: 7, fitness: 5, mood: 4 }, reply: '第一次独立换气成功时，岸上的欢呼比任何成绩都响亮。原来勇敢不一定要独自完成。' }
+    ]
+  },
+  {
+    id: 'gym-9', title: '一场没有观众的友谊赛',
+    text: '原定观众因暴雨取消，校际交流赛仍要照常进行。有人觉得失去了意义，你却看见队友们仍在认真热身。',
+    choices: [
+      { text: '照常上场，把比赛当作最好的训练', hint: '体魄 +8 · 心态 +6 · 精力 -12', effects: { fitness: 8, mood: 6, energy: -12 }, reply: '空荡的看台没有削弱任何一次冲刺。比赛结束后，对手主动来约下一场——热爱本身已经足够。' },
+      { text: '改成混合队训练赛，邀请双方共同切磋', hint: '人缘 +8 · 体魄 +5 · 实践 +3', effects: { social: 8, fitness: 5, practice: 3 }, reply: '红蓝两队被重新打乱，哨声与笑声几乎同样多。那天没有赢家，却每个人都赢到了新的朋友。' }
+    ]
+  }
+);
+EXTRA_QUESTS.club.push(
+  {
+    id: 'clu-7', title: '一场跨社团的共创展',
+    text: '摄影社、戏剧社和设计社想共同办展，却因风格不同争论不休。顾星野把三组人拉到同一张桌前。',
+    choices: [
+      { text: '寻找共同主题，让三种表达服务同一个故事', hint: '实践 +7 · 人缘 +6 · 学识 +3', effects: { practice: 7, social: 6, knowledge: 3 }, reply: '你们把分歧变成叙事层次。开展那天，观众在照片、台词和装置之间穿行，像读完一部立体的青春小说。' },
+      { text: '设计轮转岗位，让成员体验不同社团创作', hint: '人缘 +7 · 实践 +5 · 心态 +3', effects: { social: 7, practice: 5, mood: 3 }, reply: '摄影师学会了布光，演员学会了排版。共同创作不只完成了展览，也打破了彼此心里那道看不见的墙。' }
+    ]
+  },
+  {
+    id: 'clu-8', title: '把社团交给下一年',
+    text: '毕业前最后一次社团会议，大家决定把四年成果交给新一届。桌上摆着钥匙、账本、策划案和一叠还没来得及实施的灵感。',
+    choices: [
+      { text: '整理完整交接档案与新人训练手册', hint: '学识 +5 · 实践 +8 · 精力 -8', effects: { knowledge: 5, practice: 8, energy: -8 }, reply: '新一届成员按手册顺利完成首次活动。你知道，这个社团终于不只是某几个人的热爱。' },
+      { text: '陪新人完成一次完整活动策划', hint: '人缘 +8 · 实践 +5 · 心态 +3', effects: { social: 8, practice: 5, mood: 3 }, reply: '你把经验讲给他们听，却把决定权留给他们。活动灯亮那一刻，你悄悄退到观众席，把舞台完整交还。' }
+    ]
+  }
+);
+EXTRA_QUESTS.lake.push(
+  {
+    id: 'lake-7', title: '清晨的湖畔净滩',
+    text: '清晨的湖边散落着昨夜的饮料瓶和食品袋。环保社正在招募志愿者，你决定留出这个周六。',
+    choices: [
+      { text: '加入捡拾并记录垃圾类型数据', hint: '体魄 +5 · 学识 +4 · 实践 +6 · 精力 -10', effects: { fitness: 5, knowledge: 4, practice: 6, energy: -10 }, reply: '你们把湖面恢复干净，也把数据交给校园倡议项目。美丽并不只是看见的风景，也是愿意弯腰维护它的人。' },
+      { text: '设计更易理解的垃圾分类提示牌', hint: '实践 +7 · 人缘 +5 · 心态 +3', effects: { practice: 7, social: 5, mood: 3 }, reply: '提示牌立在人流必经处，图文简单清楚。几周后，湖边的垃圾明显少了，你的设计真的改变了行为。' }
+    ]
+  },
+  {
+    id: 'lake-8', title: '最后一次湖畔散步',
+    text: '离校前一晚，你独自回到湖边。月色落进水波，四年前那句“允许试错的路”仿佛还在风里。',
+    choices: [
+      { text: '写一封给四年前自己的信', hint: '心态 +10 · 学识 +3', effects: { mood: 10, knowledge: 3 }, reply: '你告诉那个不安的新生：慢一点没关系，走错也没关系。写完最后一个字，你终于和过去和解。' },
+      { text: '绕湖走完最后一圈，记住此刻的自己', hint: '心态 +8 · 体魄 +5 · 精力 +5', effects: { mood: 8, fitness: 5, energy: 5 }, reply: '树影、水声和晚风都被认真收进记忆。明天你要离开，但此刻的你，已经比来时更完整。' }
+    ]
+  }
+);
+
+// 为每段剧情建立五轮连续问答：前四轮塑造过程，最后一轮执行原有最终选择。
+function buildDialogueRounds(events) {
+  Object.values(events).forEach(scene => {
+    scene.quests.forEach(quest => {
+      quest.rounds = [
+        {
+          text: quest.text,
+          choices: [
+            { text: '先认真倾听，理解事情背后的感受', hint: '心态 +1', effects: { mood: 1 }, reply: '你没有急着下结论，而是先让故事完整展开。真正的理解，往往始于愿意多听一会儿。' },
+            { text: '先梳理眼前问题，找出能行动的部分', hint: '实践 +1', effects: { practice: 1 }, reply: '你把混沌的处境拆成了可以处理的小块。虽然只是很小的一步，方向却已经清晰起来。' }
+          ]
+        },
+        {
+          text: `听完对方的讲述，你对“${quest.title}”有了更具体的感受。接下来，你准备怎样深入了解？`,
+          choices: [
+            { text: '主动追问细节，确认真正重要的部分', hint: '人缘 +1', effects: { social: 1 }, reply: '你的问题不尖锐，却总能问到关键处。对方也因此愿意分享那些原本不会说出的细节。' },
+            { text: '查阅相关资料，建立更完整的判断', hint: '学识 +1', effects: { knowledge: 1 }, reply: '你从课程、案例和旧记录里找到线索。信息逐渐拼合，答案开始显露轮廓。' }
+          ]
+        },
+        {
+          text: '推进过程中出现了一个小阻碍。时间、精力和信息都不完美，你最先处理什么？',
+          choices: [
+            { text: '稳住节奏，先照顾自己的状态', hint: '心态 +1 · 精力 +2', effects: { mood: 1, energy: 2 }, reply: '你没有让焦虑牵着走，而是先恢复节奏。慢一点并没有耽误你，反而让下一步更稳。' },
+            { text: '立刻拆解任务，先解决最急的一环', hint: '实践 +1 · 精力 -2', effects: { practice: 1, energy: -2 }, reply: '你把最紧迫的问题单独拿出来处理。代价是有些疲惫，但阻塞被真正移开了。' }
+          ]
+        },
+        {
+          text: '你逐渐意识到，这件事既需要自己的判断，也需要别人的视角。下一步怎么做？',
+          choices: [
+            { text: '邀请合适的人一起补充视角', hint: '人缘 +1', effects: { social: 1 }, reply: '不同经历的人带来了你没想到的角度。答案不再只从一个人心里长出来。' },
+            { text: '独立推进核心部分，再听取反馈', hint: '学识 +1', effects: { knowledge: 1 }, reply: '你先给出自己的完整思考，再把它交给反馈检验。独立思考与开放心态并不冲突。' }
+          ]
+        },
+        {
+          text: `最后，请为“${quest.title}”做出真正影响这段校园故事的选择。`,
+          choices: quest.choices
+        }
+      ];
+    });
+  });
+}
+
+// 结局规则：五项属性达到 75 即进入“高光属性”组合判定。
+// 单个高光 5 种、双属性 10 种、三属性 10 种、四属性 5 种，加上特殊与兜底结局共 35 种。
+const ENDING_RULES = {
+  single: {
+    'knowledge': 'scholar', 'fitness': 'athlete', 'mood': 'sunshine', 'social': 'leader', 'practice': 'maker'
+  },
+  pair: {
+    'knowledge-fitness': 'field-scholar', 'knowledge-mood': 'wise-calm', 'knowledge-social': 'mentor', 'knowledge-practice': 'inventor',
+    'fitness-mood': 'adventurer', 'fitness-social': 'captain', 'fitness-practice': 'rescue', 'mood-social': 'counselor',
+    'mood-practice': 'creator', 'social-practice': 'organizer'
+  },
+  triple: {
+    'knowledge-fitness-mood': 'explorer-scholar', 'knowledge-fitness-social': 'coach', 'knowledge-fitness-practice': 'engineer-life',
+    'knowledge-mood-social': 'educator', 'knowledge-mood-practice': 'research-creator', 'knowledge-social-practice': 'entrepreneur',
+    'fitness-mood-social': 'community', 'fitness-mood-practice': 'outdoor', 'fitness-social-practice': 'public-service',
+    'mood-social-practice': 'artist'
+  },
+  quad: {
+    'knowledge-fitness-mood-social': 'humanities', 'knowledge-fitness-mood-practice': 'independent',
+    'knowledge-fitness-social-practice': 'executive', 'knowledge-mood-social-practice': 'culture',
+    'fitness-mood-social-practice': 'experience'
+  }
+};
+
+const EXTRA_ENDINGS = [
+  { id: 'athlete', title: '不断突破极限的追风者', tag: '体魄高光', text: '跑道和球场见证了你四年的坚持。毕业后，你带着稳定的节奏与强健的体魄奔向更大的赛场，也把运动变成了终身的朋友。', color: '#4f9470' },
+  { id: 'field-scholar', title: '知行合一的研学探险家', tag: '学识 × 体魄', text: '你既能在书页里追问世界，也敢用双脚丈量世界。毕业后，你加入野外科考与研学项目，让知识走出纸面，在山海之间生根。', color: '#568a79' },
+  { id: 'wise-calm', title: '清醒坚定的思想者', tag: '学识 × 心态', text: '你没有被喧闹的标准裹挟，而是用阅读与思考建立了自己的坐标。毕业后，你继续研究与写作，在复杂世界里保持罕见而珍贵的清醒。', color: '#6e7fa6' },
+  { id: 'mentor', title: '点亮课堂的青年导师', tag: '学识 × 人缘', text: '你最擅长把艰深知识讲成别人愿意靠近的问题。毕业后，你站上讲台，也曾被你耐心点亮的眼睛，如今正望向你。', color: '#7b82ae' },
+  { id: 'inventor', title: '从论文到产品的创造者', tag: '学识 × 实践', text: '你没有让好想法停在作业和论文里。毕业后，你的第一款产品正式交付，那些严谨推演与反复调试，终于成为真实世界的便利。', color: '#4f8995' },
+  { id: 'adventurer', title: '山海之间的自由行者', tag: '体魄 × 心态', text: '你学会照顾身体，也学会听从内心。毕业后，你背起行囊走向山海，用徒步、记录与体验拓展人生的边界。', color: '#69936d' },
+  { id: 'captain', title: '凝聚团队的阳光队长', tag: '体魄 × 人缘', text: '你既能冲在前面，也懂得回头等候队友。毕业后，你成为团队最可靠的主心骨，把每一次并肩作战都变成共同的成长。', color: '#5e9b78' },
+  { id: 'rescue', title: '冲在现场的行动专家', tag: '体魄 × 实践', text: '你不只在图纸上设想解决方案，更愿意抵达现场、解决问题。毕业后，你投身应急与一线项目，成为危急时刻值得信赖的人。', color: '#52866b' },
+  { id: 'counselor', title: '治愈彼此的心灵伙伴', tag: '心态 × 人缘', text: '你曾认真接住许多人的情绪，也逐渐学会照顾自己。毕业后，你投身心理支持与成长陪伴，让更多人敢于说出真实的感受。', color: '#b17f9d' },
+  { id: 'creator', title: '从容生活的独立创作者', tag: '心态 × 实践', text: '你没有把热爱交给等待，而是一件件做了出来。毕业后，你的独立作品正式上线，稳定的内心让创作成为可以长久走下去的事业。', color: '#b48575' },
+  { id: 'organizer', title: '让城市听见青年声音', tag: '人缘 × 实践', text: '你擅长连接人，也擅长把事情真正办成。毕业后，你发起城市青年项目，把课堂外的热情变成了持续发生的公共行动。', color: '#9b7c9f' },
+  { id: 'explorer-scholar', title: '永葆好奇的远行学者', tag: '学识 × 体魄 × 心态', text: '你有求知的头脑、远行的体力和不惧未知的内心。毕业后，你选择跨国研究与田野学习，让世界成为一间更大的教室。', color: '#5c8791' },
+  { id: 'coach', title: '科学训练的明星教练', tag: '学识 × 体魄 × 人缘', text: '你懂训练原理，也懂如何鼓励每一个想要放弃的人。毕业后，你带领一支年轻队伍，用科学和信任帮助他们突破自己。', color: '#528d78' },
+  { id: 'engineer-life', title: '能打硬仗的全能工程师', tag: '学识 × 体魄 × 实践', text: '复杂问题、紧张工期和真实现场都没能难倒你。毕业后，你加入重大工程项目，把可靠写进每一个细节。', color: '#4f7f82' },
+  { id: 'educator', title: '温柔坚定的教育点灯人', tag: '学识 × 心态 × 人缘', text: '你始终相信，教育不是灌输答案，而是点亮一个人。毕业后，你走向基层教育，用知识、耐心和陪伴守护孩子们的好奇。', color: '#8a82a7' },
+  { id: 'research-creator', title: '忠于自我的研究创作者', tag: '学识 × 心态 × 实践', text: '你能长期研究一个问题，也能把洞见变成作品。毕业后，你开启独立研究与创作，不追逐喧嚣，却拥有清晰而坚定的方向。', color: '#7d809e' },
+  { id: 'entrepreneur', title: '洞察需求的青年创业者', tag: '学识 × 人缘 × 实践', text: '你理解知识、理解人，也理解如何把价值交付出去。毕业后，你和伙伴创立了自己的团队，第一份真实订单为大学写下漂亮注脚。', color: '#66899a' },
+  { id: 'community', title: '快乐社群的发起人', tag: '体魄 × 心态 × 人缘', text: '你让运动不再焦虑，让参与比成绩更重要。毕业后，你创办开放运动社群，把健康、快乐和友谊带给更多人。', color: '#6d9a79' },
+  { id: 'outdoor', title: '把热爱安放在山野的主理人', tag: '体魄 × 心态 × 实践', text: '你把对自然的喜欢做成了可靠的事业。毕业后，你主理户外体验项目，带人们安全地走近山野，也学会温柔地对待自然。', color: '#668e68' },
+  { id: 'public-service', title: '热血可靠的公益领队', tag: '体魄 × 人缘 × 实践', text: '你能在一线扛事，也能组织一群人长期同行。毕业后，你带领公益服务队奔赴需要的地方，让热血成为可持续的行动。', color: '#5d9074' },
+  { id: 'artist', title: '连接人心的生活艺术家', tag: '心态 × 人缘 × 实践', text: '你善于感受生活，也善于把感受变成作品与相遇。毕业后，你创立艺术工作坊，让更多普通人在创作中表达自己。', color: '#ae8195' },
+  { id: 'humanities', title: '全面发展的通识导师', tag: '知体心友 · 四项高光', text: '你拥有广阔知识、健康体魄、稳定心态和真诚关系。毕业后，你投身通识教育，帮助年轻人成为完整而非单一标准的人。', color: '#7b8d9b' },
+  { id: 'independent', title: '自给自足的斜杠专家', tag: '知体心行 · 四项高光', text: '你既能研究，也能执行；既能全力以赴，也能照顾自己。毕业后，你建立跨领域个人事业，把多重能力组合成独特的人生。', color: '#6c8a85' },
+  { id: 'executive', title: '青年项目总指挥官', tag: '知体友行 · 四项高光', text: '你的判断、执行、体力和协作能力经受住了四年考验。毕业后，你负责大型青年项目，在高压中依然让团队保持方向与效率。', color: '#5f8190' },
+  { id: 'culture', title: '文化创意品牌主理人', tag: '知心友行 · 四项高光', text: '你有内容的深度、表达的温度，也有把创意落地的能力。毕业后，你创立文化品牌，让校园里的灵感走进更大的市场。', color: '#a37f98' },
+  { id: 'experience', title: '体验式活动的造梦师', tag: '体心友行 · 四项高光', text: '你懂参与者的感受，也有把想法执行到底的能量。毕业后，你设计城市体验与公共活动，为无数人制造值得记住的一天。', color: '#809578' },
+  { id: 'renaissance', title: '五项全能的青梧之星', tag: '全属性卓越', text: '学识、体魄、心态、人缘与实践都在四年里熠熠生辉。毕业时，你成为青梧大学的年度代表人物，但你最在意的，是终于成为了完整而自由的自己。', color: '#c49743' },
+  { id: 'balanced', title: '均衡成长的长期主义者', tag: '均衡发展 · 优异成绩', text: '你没有把四年押注在单一维度，却用稳定投入让每项能力都扎实成长，也取得了优异成绩。毕业后，你带着充足底气走向自己选择的道路。', color: '#7d9275' },
+  { id: 'steady', title: '把日子过成答案的稳健派', tag: '稳健成长', text: '你没有耀眼到成为唯一焦点，却在每个维度都留下了可靠积累。毕业后，你从容接过生活的下一棒，知道自己有能力慢慢把事情做好。', color: '#82917a' },
+  { id: 'rest', title: '重新学会休息的勇敢者', tag: '人生修复', text: '四年里你承受过疲惫，也终于承认照顾自己不是软弱。毕业后，你选择先修复身心、重建节奏。这不是停下，而是为了更长久地出发。', color: '#8a9b91' },
+  { id: 'secondChance', title: '在下一程重新出发', tag: '逆风翻盘', text: '成绩没有定义你，失落也不是故事的终点。毕业后，你认真复盘四年得失，找到更适合自己的学习与工作方式。下一程，你准备用新的方法再试一次。', color: '#9a8d7c' }
+];
+
+module.exports = { EXTRA_QUESTS, EXTRA_ENDINGS, ENDING_RULES, buildDialogueRounds };
+
+};
+modules['achievements'] = function(module, exports, require) {
+// 成就系统：全部成就在此声明，判定函数均为纯函数（只读快照）。
+// 快照字段由 engine/core.js 的 achievementSnapshot() 提供，便于单测与双端复用。
+
+const ACHIEVEMENT_CATEGORIES = {
+  story: { name: '图鉴', color: '#a3845c' },
+  growth: { name: '成长', color: '#5d7ea8' },
+  exam: { name: '学业', color: '#5b9272' },
+  career: { name: '生涯', color: '#ae7b9f' },
+  secret: { name: '隐藏', color: '#8a6bd1' }
+};
+
+// tier: bronze 铜 / silver 银 / gold 金
+// hidden: true 为隐藏成就——图鉴中只显示「？？？」，解锁后才显形
+const ACHIEVEMENTS = [
+  // ---- 图鉴：故事收集与场景探索 ----
+  { id: 'first-story', cat: 'story', icon: '启', tier: 'bronze', name: '初次启程', desc: '完成第一段校园故事', check: s => s.completedCount >= 1, progress: s => [s.completedCount, 1] },
+  { id: 'story-16', cat: 'story', icon: '书', tier: 'bronze', name: '故事收集者', desc: '完成 16 段校园故事', check: s => s.completedCount >= 16, progress: s => [s.completedCount, 16] },
+  { id: 'story-32', cat: 'story', icon: '藏', tier: 'silver', name: '校园通', desc: '完成 32 段校园故事', check: s => s.completedCount >= 32, progress: s => [s.completedCount, 32] },
+  { id: 'story-48', cat: 'story', icon: '档', tier: 'silver', name: '青梧档案馆', desc: '完成 48 段校园故事', check: s => s.completedCount >= 48, progress: s => [s.completedCount, 48] },
+  { id: 'story-all', cat: 'story', icon: '鉴', tier: 'gold', name: '图鉴全收', desc: '集齐全部 64 段校园故事', check: s => s.completedCount >= s.totalStories, progress: s => [s.completedCount, s.totalStories] },
+  { id: 'all-scenes', cat: 'story', icon: '迹', tier: 'silver', name: '踏遍青梧', desc: '在全部 8 个场景留下足迹', check: s => s.visitedScenes >= s.totalScenes, progress: s => [s.visitedScenes, s.totalScenes] },
+  { id: 'scene-master', cat: 'story', icon: '专', tier: 'silver', name: '场景大师', desc: '把某一个场景的 8 个任务全部做完', check: s => s.sceneMaxCompleted >= s.sceneQuestTarget, progress: s => [s.sceneMaxCompleted, s.sceneQuestTarget] },
+  { id: 'revisit', cat: 'story', icon: '温', tier: 'bronze', name: '重温旧事', desc: '重温一段已完成的故事', check: s => s.repeatedQuests >= 1, progress: s => [s.repeatedQuests, 1] },
+  { id: 'regular', cat: 'story', icon: '熟', tier: 'silver', name: '故事常客', desc: '同一段故事体验 3 次', check: s => s.maxVisited >= 3, progress: s => [s.maxVisited, 3] },
+  { id: 'archaeologist', cat: 'story', icon: '古', tier: 'gold', name: '剧情考古学家', desc: '把同一段故事反复体验 5 次', check: s => s.maxVisited >= 5, progress: s => [s.maxVisited, 5] },
+
+  // ---- 成长：属性与精力 ----
+  { id: 'stat-root', cat: 'growth', icon: '根', tier: 'bronze', name: '站稳脚跟', desc: '五项属性全部达到 40', check: s => s.statKeys.every(key => s.stats[key] >= 40), progress: s => [s.statKeys.filter(key => s.stats[key] >= 40).length, s.statKeys.length] },
+  { id: 'stat-knowledge', cat: 'growth', icon: '知', tier: 'silver', name: '饱学之士', desc: '学识达到 80', check: s => s.stats.knowledge >= 80, progress: s => [s.stats.knowledge, 80] },
+  { id: 'stat-fitness', cat: 'growth', icon: '体', tier: 'silver', name: '晨光跑者', desc: '体魄达到 80', check: s => s.stats.fitness >= 80, progress: s => [s.stats.fitness, 80] },
+  { id: 'stat-mood', cat: 'growth', icon: '心', tier: 'silver', name: '内核稳定', desc: '心态达到 80', check: s => s.stats.mood >= 80, progress: s => [s.stats.mood, 80] },
+  { id: 'stat-social', cat: 'growth', icon: '友', tier: 'silver', name: '人缘满座', desc: '人缘达到 80', check: s => s.stats.social >= 80, progress: s => [s.stats.social, 80] },
+  { id: 'stat-practice', cat: 'growth', icon: '行', tier: 'silver', name: '知行合一', desc: '实践达到 80', check: s => s.stats.practice >= 80, progress: s => [s.stats.practice, 80] },
+  { id: 'stat-max', cat: 'growth', icon: '峰', tier: 'gold', name: '登峰造极', desc: '任意一项属性达到满值 100', check: s => s.statKeys.some(key => s.stats[key] >= 100), progress: s => [Math.max(...s.statKeys.map(key => s.stats[key])), 100] },
+  { id: 'all-round', cat: 'growth', icon: '园', tier: 'gold', name: '全面开花', desc: '五项属性全部达到 70', check: s => s.statKeys.every(key => s.stats[key] >= 70), progress: s => [s.statKeys.filter(key => s.stats[key] >= 70).length, s.statKeys.length] },
+  { id: 'full-energy', cat: 'growth', icon: '满', tier: 'bronze', name: '精力管理大师', desc: '精力恢复到满值 100', check: s => s.energy >= 100, progress: s => [s.energy, 100] },
+  { id: 'low-energy', cat: 'growth', icon: '燃', tier: 'bronze', name: '极限运转', desc: '精力跌到 20 以下仍坚持行动', check: s => s.energyLowReached, progress: s => [s.energyLowReached ? 1 : 0, 1] },
+
+  // ---- 学业：考试表现 ----
+  { id: 'exam-perfect', cat: 'exam', icon: '满', tier: 'silver', name: '全对答卷', desc: '一次期末考 5 题全部答对', check: s => s.perfectExams >= 1, progress: s => [s.perfectExams, 1] },
+  { id: 'exam-first-80', cat: 'exam', icon: '捷', tier: 'silver', name: '首战告捷', desc: '第一场期末考就拿到 80 分以上', check: s => s.examScores.length >= 1 && s.examScores[0] >= 80, progress: s => [s.examScores[0] || 0, 80] },
+  { id: 'exam-perfect-3', cat: 'exam', icon: '神', tier: 'gold', name: '考神附体', desc: '累计三场期末考全部答对', check: s => s.perfectExams >= 3, progress: s => [s.perfectExams, 3] },
+  { id: 'exam-90', cat: 'exam', icon: '优', tier: 'gold', name: '高分通过', desc: '一次期末考取得 90 分以上', check: s => s.bestExamScore >= 90, progress: s => [s.bestExamScore, 90] },
+  { id: 'exam-no-timeout', cat: 'exam', icon: '速', tier: 'bronze', name: '从容应考', desc: '完成一整场期末考且没有超时题', check: s => s.calmExams >= 1, progress: s => [s.calmExams, 1] },
+  { id: 'exam-rise', cat: 'exam', icon: '梯', tier: 'silver', name: '步步高', desc: '期末成绩连续 3 个学期上升', check: s => s.examScores.length >= 3 && s.examScores.slice(-3).every((score, i, arr) => i === 0 || score > arr[i - 1]), progress: s => [Math.min(s.examScores.length, 3), 3] },
+  { id: 'honor-graduate', cat: 'exam', icon: '誉', tier: 'gold', name: '荣誉毕业生', desc: '以 85 分以上的四年均分毕业', check: s => s.graduated && s.avgExamScore >= 85, progress: s => [s.avgExamScore, 85] },
+  { id: 'all-pass', cat: 'exam', icon: '稳', tier: 'silver', name: '稳过四年', desc: '八场期末考成绩全部不低于 60', check: s => s.graduated && s.examScores.length >= 8 && s.examScores.every(score => score >= 60), progress: s => [s.examScores.filter(score => score >= 60).length, 8] },
+  { id: 'calm-graduate', cat: 'exam', icon: '定', tier: 'gold', name: '从容毕业', desc: '整个大学期间期末考从未超时', check: s => s.graduated && s.calmExams >= 8, progress: s => [s.calmExams, 8] },
+
+  // ---- 生涯：学期里程碑与结局 ----
+  { id: 'freshman-done', cat: 'career', icon: '一', tier: 'bronze', name: '大一幸存者', desc: '读完大一全年（前两学期）', check: s => s.semestersFinished >= 2, progress: s => [s.semestersFinished, 2] },
+  { id: 'halfway-done', cat: 'career', icon: '半', tier: 'silver', name: '半程纪念', desc: '读完大学前四年的一半学期', check: s => s.semestersFinished >= 4, progress: s => [s.semestersFinished, 4] },
+  { id: 'semester-6', cat: 'career', icon: '暮', tier: 'silver', name: '毕业倒计时', desc: '读完前六个学期，进入大学最后一年', check: s => s.semestersFinished >= 6, progress: s => [s.semestersFinished, 6] },
+  { id: 'graduate', cat: 'career', icon: '毕', tier: 'gold', name: '顺利毕业', desc: '走完八个学期，迎来毕业结局', check: s => s.graduated, progress: s => [s.semestersFinished, 8] },
+  { id: 'star-of-qingwu', cat: 'career', icon: '星', tier: 'gold', name: '青梧之星', desc: '以「群星之间的求知者」结局毕业', check: s => s.endingId === 'scholar', progress: s => [s.endingId === 'scholar' ? 1 : 0, 1] },
+  { id: 'rest-ending', cat: 'career', icon: '憩', tier: 'silver', name: '学会休息的人', desc: '以「认真生活的追光者」结局毕业', check: s => s.endingId === 'sunshine', progress: s => [s.endingId === 'sunshine' ? 1 : 0, 1] },
+  { id: 'second-chance', cat: 'career', icon: '逆', tier: 'silver', name: '逆风翻盘', desc: '以「正在生长的普通大人」结局毕业', check: s => s.endingId === 'ordinary', progress: s => [s.endingId === 'ordinary' ? 1 : 0, 1] },
+  { id: 'graduate-lin', cat: 'career', icon: '夏', tier: 'bronze', name: '知夏的答卷', desc: '以林知夏的身份完成毕业', check: s => s.graduated && s.characterId === 'lin', progress: s => [s.graduated && s.characterId === 'lin' ? 1 : 0, 1] },
+  { id: 'graduate-chen', cat: 'career', icon: '屿', tier: 'bronze', name: '陈屿的答卷', desc: '以陈屿的身份完成毕业', check: s => s.graduated && s.characterId === 'chen', progress: s => [s.graduated && s.characterId === 'chen' ? 1 : 0, 1] },
+  { id: 'graduate-su', cat: 'career', icon: '桃', tier: 'bronze', name: '苏桃的答卷', desc: '以苏桃的身份完成毕业', check: s => s.graduated && s.characterId === 'su', progress: s => [s.graduated && s.characterId === 'su' ? 1 : 0, 1] },
+  { id: 'graduate-jiang', cat: 'career', icon: '野', tier: 'bronze', name: '江野的答卷', desc: '以江野的身份完成毕业', check: s => s.graduated && s.characterId === 'jiang', progress: s => [s.graduated && s.characterId === 'jiang' ? 1 : 0, 1] },
+
+  // ---- 隐藏成就：条件苛刻、图鉴中默认显示「？？？」，解锁后才显形 ----
+  { id: 'secret-perfect', cat: 'secret', icon: '璧', tier: 'gold', hidden: true, name: '完美无瑕', desc: '在一场期末考中拿到满分 100 分', check: s => s.perfectScoreExams >= 1, progress: s => [Math.min(s.perfectScoreExams, 1), 1] },
+  { id: 'secret-all-90', cat: 'secret', icon: '玖', tier: 'gold', hidden: true, name: '零瑕疵四年', desc: '八场期末考成绩全部在 90 分以上', check: s => s.graduated && s.examScores.length >= 8 && s.examScores.every(score => score >= 90), progress: s => [s.examScores.filter(score => score >= 90).length, 8] },
+  { id: 'secret-legend', cat: 'secret', icon: '传', tier: 'gold', hidden: true, name: '传说毕业生', desc: '以 90 分以上均分毕业，且五项属性都不低于 80', check: s => s.graduated && s.avgExamScore >= 90 && s.statKeys.every(key => s.stats[key] >= 80), progress: s => [s.statKeys.filter(key => s.stats[key] >= 80).length, s.statKeys.length] },
+  { id: 'secret-ashes', cat: 'secret', icon: '焰', tier: 'gold', hidden: true, name: '凤凰涅槃', desc: '经历过一次不及格的学期，仍以 85 分以上均分毕业', check: s => s.graduated && s.minExamScore < 50 && s.avgExamScore >= 85, progress: s => [s.graduated ? 1 : 0, 1] },
+  { id: 'secret-burn', cat: 'secret', icon: '烬', tier: 'gold', hidden: true, name: '燃烧的答卷', desc: '精力低于 15 时走进考场，仍然拿到 85 分以上', check: s => s.burnedExams >= 1, progress: s => [Math.min(s.burnedExams, 1), 1] },
+  { id: 'secret-even', cat: 'secret', icon: '偶', tier: 'silver', hidden: true, name: '偶数人生', desc: '完成四场以上期末考，且每场成绩都是偶数', check: s => s.examScores.length >= 4 && s.examScores.every(score => score % 2 === 0), progress: s => [s.examScores.filter(score => score % 2 === 0).length, 4] },
+  { id: 'secret-dejavu', cat: 'secret', icon: '复', tier: 'silver', hidden: true, name: '既视感', desc: '连续两场期末考拿到一模一样的分数', check: s => s.examScores.some((score, i) => i > 0 && score === s.examScores[i - 1]), progress: s => [s.examScores.some((score, i) => i > 0 && score === s.examScores[i - 1]) ? 1 : 0, 1] },
+  { id: 'secret-complete', cat: 'secret', icon: '全', tier: 'gold', hidden: true, name: '图鉴完全体', desc: '解锁除本项之外的全部成就', check: s => (s.unlockedIds || []).filter(id => id !== 'secret-complete').length >= ACHIEVEMENTS.length - 1, progress: s => [(s.unlockedIds || []).filter(id => id !== 'secret-complete').length, ACHIEVEMENTS.length - 1] }
+];
+
+const ACHIEVEMENT_MAP = {};
+ACHIEVEMENTS.forEach(item => { ACHIEVEMENT_MAP[item.id] = item; });
+
+// 返回 snapshot 下「应当解锁但尚未解锁」的成就列表（保持声明顺序）
+function evaluateAchievements(snapshot, unlocked) {
+  const done = new Set(unlocked || []);
+  return ACHIEVEMENTS.filter(item => !done.has(item.id) && item.check(snapshot));
+}
+
+function achievementById(id) { return ACHIEVEMENT_MAP[id] || null; }
+
+const HIDDEN_ACHIEVEMENTS = ACHIEVEMENTS.filter(item => item.hidden);
+
+// 生成成就图鉴列表（含解锁状态与进度），供双端的成就面板渲染。
+// 隐藏成就未解锁时只返回「？？？」遮罩项，不泄露图标、名称、条件与进度。
+function buildAchievementList(snapshot, unlocked) {
+  const done = new Set(unlocked || []);
+  return ACHIEVEMENTS.map(item => {
+    const isUnlocked = done.has(item.id);
+    const base = {
+      id: item.id, tier: item.tier, cat: item.cat,
+      catName: ACHIEVEMENT_CATEGORIES[item.cat].name,
+      catColor: ACHIEVEMENT_CATEGORIES[item.cat].color,
+      hidden: !!item.hidden, unlocked: isUnlocked
+    };
+    if (item.hidden && !isUnlocked) {
+      return { ...base, masked: true, icon: '？', name: '？？？', desc: '隐藏成就 · 解锁后才会显现真容', current: 0, target: 1 };
+    }
+    const [current, target] = item.progress ? item.progress(snapshot) : [0, 1];
+    return { ...base, masked: false, icon: item.icon, name: item.name, desc: item.desc, current, target };
+  });
+}
+
+module.exports = { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, HIDDEN_ACHIEVEMENTS, evaluateAchievements, achievementById, buildAchievementList };
 
 };
 modules['core'] = function(module, exports, require) {
-const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, affinityTier, getExamQuestions, semesterLabel } = require('content');
+const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, affinityTier, getExamQuestions, semesterLabel } = require('content');
+const { createRng, decodeSeed, encodeSeed } = require('random');
+const { evaluateAchievements, achievementById } = require('achievements');
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
 
+// 期末考单题限时（毫秒）：考试卡倒计时与超时判错共用
+const EXAM_QUESTION_MS = 30000;
+
+// 种子码必须由调用方给进来：引擎自己不掷骰子，同一个码必然复现同一局
+function resolveSeedCode(seedCode) {
+  const seed = decodeSeed(seedCode);
+  if (seed === null) throw new Error('种子码不合法');
+  return encodeSeed(seed);
+}
+
+// 按种子从题库里抽 5 题：同一套题里不重复，同一种子必然抽到同一套题
+function pickExamQuestions(rng) {
+  const pool = EXAM_BANK.slice();
+  const result = [];
+  while (result.length < 5 && pool.length) {
+    const index = Math.floor(rng() * pool.length);
+    result.push(pool.splice(index, 1)[0]);
+  }
+  return result;
+}
+
+// 属性 key -> 中文名，因果面板靠它把「影响」翻译成人话
+const EFFECT_LABELS = { knowledge: '学识', fitness: '体魄', mood: '心态', social: '人缘', practice: '实践', energy: '精力' };
+
+function effectLabel(key) { return EFFECT_LABELS[key] || key; }
+
+// 一次选择会影响哪些维度（因果面板的分类标签）
+function effectTags(effects) {
+  const tags = [];
+  Object.keys(effects || {}).forEach(key => {
+    const label = effectLabel(key);
+    if (!tags.includes(label)) tags.push(label);
+  });
+  return tags;
+}
+
 class GameCore {
-  constructor(characterId = 'lin') {
-    this.reset(characterId);
+  // options: { seedCode, playthrough, legacyId }；老调用也可以直接把种子码当第二个参数传
+  constructor(characterId = 'lin', options = {}) {
+    this.reset(characterId, options);
   }
 
-  reset(characterId = 'lin') {
+  reset(characterId = 'lin', options = {}) {
+    const opts = typeof options === 'string' ? { seedCode: options } : (options || {});
     this.character = CHARACTERS.find(item => item.id === characterId) || CHARACTERS[0];
     this.stats = { ...this.character.stats };
     this.energy = 82;
@@ -408,13 +1202,26 @@ class GameCore {
     this.examAnswers = [];
     this.currentExam = null;
     this.examScores = [];       // 每学期成绩
+    this.bestExamScore = 0;     // 单场最高期末分
+    this.examTimer = null;      // { remaining, running, lastAt } 单题倒计时
+    this.examTimeouts = 0;      // 本场考试超时题数（按错处理）
+    this.perfectExams = 0;      // 全对场次
+    this.calmExams = 0;         // 无超时题的完整场次
+    this.perfectScoreExams = 0; // 满分 100 分场次
+    this.minExamScore = null;   // 历史最低学期成绩
+    this.burnedExams = 0;       // 精力低于 15 开考仍拿 85 分以上的场次
+    this.examStartEnergy = null;// 本场开考时的精力（用于隐藏成就判定）
     this.ending = null;
+    this.achievements = [];         // 已解锁成就 id（按解锁顺序）
+    this.achievementLog = [];       // 解锁记录 { id, semester, week }
+    this.pendingAchievements = [];  // 待 UI 弹出全屏飘条的成就 id 队列
+    this.energyLowReached = false;  // 精力是否曾跌破 20（「极限运转」成就）
     // 关系：每个 NPC 一个好感度，答应加、拒绝减，久了不维护会淡
     this.affinity = {};
     // 主动找上门、还没答复的请求
     this.requests = [];
     this.resolvedRequests = [];
-    // 延迟触发队列：还没发作的连锁事件 { eventId, fireAt }
+    // 延迟触发队列：还没发作的连锁事件 { eventId, fireAt, origin }
     this.triggers = [];
     // 已经发作、等着玩家处理的连锁事件
     this.pendingChains = [];
@@ -424,19 +1231,281 @@ class GameCore {
     this.maxActiveRequests = 1;
     this.nextRequestWeek = 2;
     this.log = [`与${this.character.name}一起，在青梧大学开始四年的旅程。`];
+    this.choiceLog = [];        // 结构化选择日志：每次选择记一条，供「选择日志」面板回看
+    this.seedCode = resolveSeedCode(opts.seedCode);  // 本局的种子码：同码必然复现同一局
+    this.seed = decodeSeed(this.seedCode);
+    this.rng = createRng(this.seed);
+
+    // ===== 周目继承 =====
+    this.playthrough = Math.max(1, Math.floor(opts.playthrough || 1));
+    this.legacy = null;         // 本局继承的遗物（LEGACY_OPTIONS 里的一项）
+    this.legacyId = null;
+    this.legacyEnergyBonus = 0; // 遗物带来的每周额外精力
+    this.hiddenCleared = [];    // 本局完成过的隐藏事件 id
+
+    // ===== 因果记录：每一次选择，以及它后来影响了什么 =====
+    this.choiceSeq = 0;
+    this.totalHiddenQuests = Object.keys(HIDDEN_EVENTS).reduce((sum, scene) => sum + HIDDEN_EVENTS[scene].length, 0);
+
+    if (opts.legacyId) this.applyLegacy(opts.legacyId);
   }
 
   get semesterName() { return semesterLabel(this.semester); }
   get examReady() { return this.week > this.weeksPerSemester && !this.ending; }
   get totalProgress() { return Math.round(((this.semester - 1) * this.weeksPerSemester + Math.min(this.week, this.weeksPerSemester) - 1) / (this.maxSemesters * this.weeksPerSemester) * 100); }
+  get isReplay() { return this.playthrough > 1; }
 
   getScene(sceneId) { return EVENTS[sceneId]; }
 
-  // 该场景的任务完成状态列表
+  // ============ 周目继承 ============
+
+  // 接住上一周目留下的那一样东西：属性 / 道具 / 每周精力 / 初始好感
+  applyLegacy(legacyId) {
+    const option = LEGACY_OPTIONS.find(item => item.id === legacyId);
+    if (!option) return null;
+    const applied = {};
+    Object.keys(option.effect || {}).forEach(key => {
+      this.stats[key] = clamp((this.stats[key] || 0) + option.effect[key]);
+      applied[key] = option.effect[key];
+    });
+    if (option.weeklyEnergy) this.legacyEnergyBonus = option.weeklyEnergy;
+    if (option.affinityAll) NPCS.forEach(npc => { this.affinity[npc.id] = (this.affinity[npc.id] || 0) + option.affinityAll; });
+    this.legacyId = option.id;
+    this.legacy = option;
+    this.log.unshift(`你带着「${option.name}」重新走进校门。`);
+    this.pushLog({
+      type: 'legacy', sceneName: '校门口', title: `第 ${this.playthrough} 周目 · 继承「${option.name}」`,
+      choice: option.effectText, effects: applied, tags: effectTags(applied),
+      note: option.hiddenEvent ? '隐藏事件的条件已满足，去对应场景看看。' : ''
+    });
+    return { option, applied };
+  }
+
+  // 这个遗物解锁的隐藏事件能不能进（需要继承指定遗物 + 场景前置任务已完成）
+  hiddenUnlocked(def) {
+    if (!def) return false;
+    if (def.requires && this.legacyId !== def.requires) return false;
+    if (def.after && !this.completed.includes(def.after)) return false;
+    return true;
+  }
+
+  hiddenRequireText(def) {
+    const legacy = LEGACY_OPTIONS.find(item => item.id === def.requires);
+    const parts = [];
+    if (legacy) parts.push(`继承「${legacy.name}」`);
+    if (def.after) {
+      const [sceneId, index] = def.after.split(':');
+      const quest = EVENTS[sceneId] && EVENTS[sceneId].quests[Number(index)];
+      parts.push(`完成「${quest ? quest.title : def.after}」`);
+    }
+    return parts.join(' · ');
+  }
+
+  // 该场景的隐藏事件（含锁定状态与它在任务列表里的序号）
+  hiddenQuestsFor(sceneId) {
+    const scene = EVENTS[sceneId];
+    if (!scene) return [];
+    return (HIDDEN_EVENTS[sceneId] || []).map((def, offset) => {
+      const index = scene.quests.length + offset;
+      return { ...def, index, locked: !this.hiddenUnlocked(def), requireText: this.hiddenRequireText(def) };
+    });
+  }
+
+  // 统一取任务：先取普通任务，超出部分去隐藏事件里找
+  questAt(sceneId, index) {
+    const scene = EVENTS[sceneId];
+    if (!scene) return null;
+    if (index < scene.quests.length) return scene.quests[index] || null;
+    const hidden = this.hiddenQuestsFor(sceneId)[index - scene.quests.length];
+    return hidden || null;
+  }
+
+  hiddenClearedCount() { return this.hiddenCleared.length; }
+
+  // ============ 因果记录 ============
+
+  // 每一次选择都写一条，记下「我选了什么 / 当场影响了什么 / 后来会引发什么」
+  pushLog(entry = {}) {
+    this.choiceSeq += 1;
+    const record = {
+      id: `c${this.choiceSeq}`,
+      type: entry.type || 'quest',
+      semester: this.semester,
+      semesterName: this.semesterName,
+      week: Math.min(this.week, this.weeksPerSemester),
+      absoluteWeek: this.absoluteWeek,
+      at: `${this.semesterName} · 第 ${Math.min(this.week, this.weeksPerSemester)} 周`,
+      scene: entry.scene || null,
+      sceneName: entry.sceneName || '',
+      title: entry.title || '',
+      speaker: entry.speaker || '',
+      choice: entry.choice || '',
+      effects: entry.effects || {},
+      affinity: entry.affinity || null,
+      tags: entry.tags || [],
+      note: entry.note || '',
+      consequences: entry.consequences || [],
+      // 选择日志面板（keioey 那套视图）用的字段别名
+      sceneId: entry.scene || null,
+      questTitle: entry.title || '',
+      choiceText: entry.choice || '',
+      repeat: !!entry.repeat
+    };
+    this.choiceLog.push(record);
+    if (this.choiceLog.length > 240) this.choiceLog.shift();
+    return record;
+  }
+
+  // 某个选择埋下的后果发作了，回头给那条记录补一笔
+  markConsequenceFired(originId, eventId, firedAt) {
+    if (!originId) return;
+    const record = this.choiceLog.find(item => item.id === originId);
+    if (!record) return;
+    const consequence = record.consequences.find(item => item.eventId === eventId);
+    if (consequence) { consequence.fired = true; consequence.firedAt = firedAt; }
+  }
+
+  // ============ 成就系统 ============
+
+  // 快照：把成就判定需要的所有字段一次性算好，纯读不写
+  achievementSnapshot() {
+    const sceneCounts = {};
+    this.completed.forEach(key => { const scene = key.split(':')[0]; sceneCounts[scene] = (sceneCounts[scene] || 0) + 1; });
+    const visitedValues = Object.values(this.visited);
+    const statKeys = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
+    return {
+      characterId: this.character.id,
+      stats: { ...this.stats },
+      energy: this.energy,
+      energyLowReached: this.energyLowReached,
+      completedCount: this.completed.length,
+      totalStories: Object.values(EVENTS).reduce((sum, scene) => sum + scene.quests.length, 0),
+      visitedScenes: Object.keys(sceneCounts).length,
+      totalScenes: Object.keys(EVENTS).length,
+      sceneMaxCompleted: Object.keys(EVENTS).reduce((max, sceneId) => Math.max(max, sceneCounts[sceneId] || 0), 0),
+      sceneQuestTarget: Math.max(...Object.values(EVENTS).map(scene => scene.quests.length)),
+      repeatedQuests: visitedValues.filter(times => times > 1).length,
+      maxVisited: visitedValues.reduce((max, times) => Math.max(max, times), 0),
+      semestersFinished: this.ending ? this.maxSemesters : this.semester - 1,
+      examScores: [...this.examScores],
+      avgExamScore: this.examScores.length ? Math.round(this.examScores.reduce((a, b) => a + b, 0) / this.examScores.length) : 0,
+      bestExamScore: this.bestExamScore,
+      perfectExams: this.perfectExams,
+      calmExams: this.calmExams,
+      perfectScoreExams: this.perfectScoreExams,
+      minExamScore: this.minExamScore === null ? 100 : this.minExamScore,
+      burnedExams: this.burnedExams,
+      unlockedIds: [...this.achievements],
+      graduated: !!this.ending,
+      endingId: this.ending ? this.ending.id : null,
+      statKeys
+    };
+  }
+
+  // 评估并解锁新成就，返回本次新解锁的完整成就对象列表
+  // 两轮判定：「图鉴完全体」这类元成就要等其他成就先入账才满足条件
+  checkAchievements() {
+    const fresh = [];
+    for (let pass = 0; pass < 2; pass++) {
+      const snapshot = this.achievementSnapshot();
+      const batch = evaluateAchievements(snapshot, this.achievements);
+      if (!batch.length) break;
+      batch.forEach(item => {
+        this.achievements.push(item.id);
+        this.achievementLog.push({ id: item.id, semester: this.semester, week: this.week });
+        this.pendingAchievements.push(item.id);
+        fresh.push(item);
+      });
+    }
+    return fresh;
+  }
+
+  // UI 取走一条待弹出成就（全屏飘条队列）
+  consumePendingAchievement() {
+    const id = this.pendingAchievements.shift();
+    return id ? achievementById(id) : null;
+  }
+
+  // ============ 期末考倒计时（超时按错处理） ============
+  // 时间由调用方注入（毫秒时间戳），引擎自身不读墙钟，保持确定性可复现。
+
+  // 单题倒计时推进：返回剩余毫秒与是否超时
+  tickExam(now) {
+    const timer = this.examTimer;
+    if (!timer) return { remaining: 0, running: false, timedOut: false };
+    if (!timer.running || !this.currentExam) return { remaining: timer.remaining, running: timer.running, timedOut: false };
+    const delta = Math.max(0, now - timer.lastAt);
+    timer.lastAt = now;
+    timer.remaining = Math.max(0, timer.remaining - delta);
+    return { remaining: timer.remaining, running: true, timedOut: timer.remaining <= 0 };
+  }
+
+  // 切后台/失焦时暂停计时
+  pauseExam(now) {
+    if (this.examTimer && this.examTimer.running) { this.tickExam(now); this.examTimer.running = false; }
+  }
+
+  // 回到前台时恢复计时
+  resumeExam(now) {
+    if (this.examTimer && !this.examTimer.running) { this.examTimer.running = true; this.examTimer.lastAt = now; }
+  }
+
+  // 超时判错：记 -1 并立即进入下一题
+  timeoutExamQuestion(now) {
+    const questions = this.currentExam;
+    if (!questions || this.examAnswers.length >= questions.length) return null;
+    this.examAnswers.push(-1);
+    this.examTimeouts += 1;
+    this.resetExamTimer(now);
+    return { timedOut: true, finished: this.examAnswers.length >= questions.length };
+  }
+
+  resetExamTimer(now) {
+    this.examTimer = { remaining: EXAM_QUESTION_MS, running: true, lastAt: now };
+  }
+
+  // 因果面板要的全部数据：总量、分类计数、时间线、还没发作的后果
+  causeReport() {
+    const entries = this.choiceLog.slice();
+    const totals = {};
+    entries.forEach(entry => {
+      Object.keys(entry.effects || {}).forEach(key => { totals[key] = (totals[key] || 0) + entry.effects[key]; });
+    });
+    const counts = { quest: 0, request: 0, chain: 0, exam: 0, legacy: 0, hidden: 0 };
+    entries.forEach(entry => { counts[entry.type] = (counts[entry.type] || 0) + 1; });
+    const pending = this.scheduledTriggers().map(item => ({ title: item.def ? item.def.title : item.eventId, inWeeks: item.inWeeks }));
+    const affinity = Object.keys(this.affinity)
+      .filter(id => this.affinity[id])
+      .map(id => ({ id, name: this.npcName(id), value: this.affinity[id] }));
+    return {
+      playthrough: this.playthrough,
+      legacy: this.legacy,
+      total: entries.length,
+      totals, counts, entries, pending, affinity,
+      hidden: { total: this.totalHiddenQuests, cleared: this.hiddenCleared.slice(), unlocked: this.hiddenQuestsForAllScenes().filter(item => !item.locked).map(item => item.id) }
+    };
+  }
+
+  hiddenQuestsForAllScenes() {
+    return Object.keys(HIDDEN_EVENTS).reduce((list, sceneId) => list.concat(this.hiddenQuestsFor(sceneId)), []);
+  }
+
+  // 该场景的任务完成状态列表（普通任务 + 隐藏事件）
   sceneProgress(sceneId) {
     const scene = EVENTS[sceneId];
     if (!scene) return [];
-    return scene.quests.map((q, i) => ({ quest: q, index: i, done: this.completed.includes(`${sceneId}:${i}`), times: this.visited[`${sceneId}:${i}`] || 0 }));
+    const base = scene.quests.map((quest, index) => ({
+      quest, index, hidden: false, locked: false,
+      done: this.completed.includes(`${sceneId}:${index}`),
+      times: this.visited[`${sceneId}:${index}`] || 0
+    }));
+    const hidden = this.hiddenQuestsFor(sceneId).map(def => ({
+      quest: def, index: def.index, hidden: true, locked: def.locked, requireText: def.requireText,
+      badge: def.locked ? '隐藏事件 · 未解锁' : '隐藏事件',
+      done: this.completed.includes(`${sceneId}:${def.index}`),
+      times: this.visited[`${sceneId}:${def.index}`] || 0
+    }));
+    return base.concat(hidden);
   }
 
   // ============ 关系 ============
@@ -525,7 +1594,14 @@ class GameCore {
     this.requests.splice(this.requests.indexOf(item), 1);
     this.resolvedRequests.push(requestId);
     const total = this.affinityOf(item.npc);
-    this.log.unshift(`你${delta >= 0 ? '答应' : '拒绝了'}「${def.title}」，与${this.npcName(item.npc)}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
+    const name = this.npcName(item.npc);
+    this.log.unshift(`你${delta >= 0 ? '答应' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
+    this.pushLog({
+      type: 'request', title: def.title, sceneName: name, speaker: name,
+      choice: choice.text, effects: applied, tags: effectTags(applied),
+      affinity: { npc: item.npc, name, delta, total, accepted: delta > 0 },
+      note: delta >= 0 ? '答应下来，关系往前走了一步。' : '拒绝也会被记住，关系往后退了一步。'
+    });
     return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: affinityTier(total), accepted: delta > 0 };
   }
 
@@ -536,11 +1612,11 @@ class GameCore {
 
   // ============ 连锁事件与延迟触发队列 ============
 
-  // 把一个连锁事件排进延迟队列，delay 周之后才发作
-  scheduleTrigger(eventId, delay = 1) {
+  // 把一个连锁事件排进延迟队列，delay 周之后才发作；origin 指向埋下它的那条因果记录
+  scheduleTrigger(eventId, delay = 1, origin = null) {
     const def = CHAIN_EVENTS[eventId];
     if (!def) return null;
-    const entry = { eventId, fireAt: this.absoluteWeek + (delay || 1) };
+    const entry = { eventId, fireAt: this.absoluteWeek + (delay || 1), origin };
     this.triggers.push(entry);
     this.log.unshift(`「${def.title}」被记下了，${entry.fireAt - this.absoluteWeek} 周之后才会发作。`);
     return entry;
@@ -559,8 +1635,10 @@ class GameCore {
         if (this.pendingChains.includes(entry.eventId)) return;
         this.pendingChains.push(entry.eventId);
         fired.push(entry.eventId);
+        // 因果闭环：回头给当初那个选择补上「它后来引发了什么」
+        this.markConsequenceFired(entry.origin, entry.eventId, this.absoluteWeek);
         const def = CHAIN_EVENTS[entry.eventId];
-        if (def && def.next) this.scheduleTrigger(def.next, def.nextDelay || 2);
+        if (def && def.next) this.scheduleTrigger(def.next, def.nextDelay || 2, entry.origin);
       });
     }
     if (fired.length) this.log.unshift(`${fired.length} 件事情找上门了。`);
@@ -584,55 +1662,121 @@ class GameCore {
     const applied = this.applyEffects(choice.effects);
     this.pendingChains.splice(index, 1);
     this.log.unshift(`处理了「${def.title}」。`);
+    this.pushLog({
+      type: 'chain', title: def.title, sceneName: def.place, speaker: def.speaker,
+      choice: choice.text, effects: applied, tags: effectTags(applied),
+      note: '这是之前某个选择滚出来的后果，你刚刚给它收了尾。'
+    });
     return { reply: choice.reply, applied, event: def };
   }
 
   // ============ 主流程 ============
 
-  applyChoice(sceneId, questIndex, choiceIndex) {
+  /* 过程问答：一段任务先聊 3~4 轮，每轮只影响属性、不推进周数，
+     最后那一轮才交给 applyChoice 结算（推进 1 周、写日志、触发请求与连锁）。
+     rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。 */
+  applyDialogueChoice(sceneId, questIndex, roundIndex, choiceIndex) {
     if (this.examReady || this.ending) return null;
     const scene = EVENTS[sceneId];
     const quest = scene && scene.quests[questIndex];
-    const choice = quest && quest.choices[choiceIndex];
+    if (!quest) return null;
+    if (quest.requires && !this.hiddenUnlocked(quest)) return null;
+    const rounds = quest.rounds || [];
+    const round = rounds[roundIndex];
+    const choice = round && round.choices && round.choices[choiceIndex];
     if (!choice) return null;
 
     const key = `${sceneId}:${questIndex}`;
+    const repeat = (this.visited[key] || 0) > 0;
+    const factor = repeat ? 0.5 : 1;
+    const applied = {};
+    Object.keys(choice.effects || {}).forEach(k => {
+      const raw = choice.effects[k] || 0;
+      let value = Math.round(raw * factor);
+      // 过程问答里正收益至少给 1，别因为递减变成 0 让人白点一次
+      if (k !== 'energy' && raw > 0) value = Math.max(1, value);
+      applied[k] = value;
+      if (k === 'energy') this.energy = clamp(this.energy + value);
+      else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
+    });
+    if (this.energy < 20) this.energyLowReached = true;
+    this.checkAchievements();
+
+    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length };
+  }
+
+  applyChoice(sceneId, questIndex, choiceIndex) {
+    if (this.examReady || this.ending) return null;
+    const scene = EVENTS[sceneId];
+    const quest = this.questAt(sceneId, questIndex);
+    if (!scene || !quest || !quest.choices) return null;
+    // 隐藏事件没解锁前不给选
+    if (quest.requires && !this.hiddenUnlocked(quest)) return null;
+    const choice = quest.choices[choiceIndex];
+    if (!choice) return null;
+
+    const key = `${sceneId}:${questIndex}`;
+    const hidden = !!quest.requires;
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.4 : 1;
     const npc = this.npcOfScene(sceneId);
     const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
     if (this.character.id === 'su' && !this.visited[key]) this.stats.mood = clamp(this.stats.mood + 2);
-    if (this.energy < 20) this.stats.mood = clamp(this.stats.mood - 2);
+    if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
     this.visited[key] = (this.visited[key] || 0) + 1;
     if (!this.completed.includes(key)) this.completed.push(key);
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
+    if (hidden && !this.hiddenCleared.includes(quest.id)) this.hiddenCleared.push(quest.id);
+
+    // 把这次选择写进因果记录，后面再有后果发作就能挂回这一条
+    const record = this.pushLog({
+      type: hidden ? 'hidden' : 'quest',
+      scene: sceneId, sceneName: scene.name, title: quest.title, speaker: scene.speaker,
+      choice: choice.text, effects: applied, tags: effectTags(applied),
+      repeat,
+      note: hidden ? `隐藏事件 · ${quest.title}` : ''
+    });
     this.week += 1;
     this.absoluteWeek += 1;
-    this.energy = clamp(this.energy + 10 + (this.character.id === 'jiang' ? 8 : 0));
+    this.energy = clamp(this.energy + 10 + (this.character.id === 'jiang' ? 8 : 0) + this.legacyEnergyBonus);
 
     // 这个选择可能埋下后果：排进延迟队列，几周之后才发作
     let chained = null;
     if (choice.chain && choice.chain.event) {
-      chained = this.scheduleTrigger(choice.chain.event, choice.chain.delay || 1);
+      chained = this.scheduleTrigger(choice.chain.event, choice.chain.delay || 1, record.id);
+      const chainDef = CHAIN_EVENTS[choice.chain.event];
+      record.consequences.push({
+        type: 'chain', eventId: choice.chain.event,
+        title: chainDef ? chainDef.title : choice.chain.event,
+        fireAt: chained ? chained.fireAt : this.absoluteWeek + 1, fired: false
+      });
+      record.note = `埋下了一个后果：${chainDef ? chainDef.title : choice.chain.event} 会在 ${chained ? Math.max(1, chained.fireAt - this.absoluteWeek) : 1} 周后找上来。`;
     }
     const fired = this.collectTriggers();
     const request = this.scheduleRequest();
-    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request };
+    this.checkAchievements();
+    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, logId: record.id, hidden: hidden ? quest : null };
   }
 
-  startExam() {
+  startExam(now = 0) {
     if (!this.examReady) return null;
-    this.currentExam = getExamQuestions(this.semester);
+    this.currentExam = pickExamQuestions(this.rng);
     this.examAnswers = [];
+    this.examTimeouts = 0;
+    this.examStartEnergy = this.energy;
+    this.resetExamTimer(now);
     return this.currentExam;
   }
 
-  answerExam(index) {
+  answerExam(index, now = 0) {
     const questions = this.currentExam;
-    if (!questions || this.examAnswers.length >= questions.length || index < 0 || index > 3) return false;
+    if (!questions || this.examAnswers.length >= questions.length || index < 0 || index > 3) return null;
+    // 倒计时已耗尽时点击：按超时判错处理
+    if (this.examTimer && this.tickExam(now).timedOut) return this.timeoutExamQuestion(now);
     this.examAnswers.push(index);
-    return true;
+    this.resetExamTimer(now);
+    return { timedOut: false, finished: this.examAnswers.length >= questions.length };
   }
 
   // 返回 { semesterResult } 进入下一学期，或 { ending } 大四毕业结算
@@ -642,6 +1786,19 @@ class GameCore {
     const correct = this.examAnswers.reduce((sum, a, i) => sum + (a === questions[i].answer ? 1 : 0), 0);
     const score = Math.round(clamp(correct * 10 + this.stats.knowledge * 0.35 + this.stats.practice * 0.15));
     this.examScores.push(score);
+    if (score > this.bestExamScore) this.bestExamScore = score;
+    if (correct === questions.length) this.perfectExams += 1;
+    if (this.examTimeouts === 0) this.calmExams += 1;
+    if (score >= 100) this.perfectScoreExams += 1;
+    this.minExamScore = this.minExamScore === null ? score : Math.min(this.minExamScore, score);
+    if (this.examStartEnergy !== null && this.examStartEnergy < 15 && score >= 85) this.burnedExams += 1;
+    this.examStartEnergy = null;
+    this.examTimer = null;
+    this.pushLog({
+      type: 'exam', title: `${this.semesterName} 期末考试`, sceneName: '考场',
+      choice: `答对 ${correct} / ${questions.length} 题`,
+      effects: {}, tags: ['学业'], note: `期末成绩 ${score} 分，已计入四年均分。`
+    });
     this.absoluteWeek += 1;      // 考试与假期也占掉一周，延迟队列继续往下走
     this.collectTriggers();
     this.scheduleRequest();
@@ -649,16 +1806,17 @@ class GameCore {
     if (this.semester >= this.maxSemesters) {
       const avg = Math.round(this.examScores.reduce((a, b) => a + b, 0) / this.examScores.length);
       this.ending = { ...this.pickEnding(avg), score: avg, examScores: [...this.examScores], stats: { ...this.stats } };
+      this.checkAchievements();
       return { ending: this.ending };
     }
 
-    const result = { semester: this.semester, semesterName: semesterLabel(this.semester), score, correct };
+    const result = { semester: this.semester, semesterName: semesterLabel(this.semester), score, correct, timeouts: this.examTimeouts, examScores: [...this.examScores] };
     this.semester += 1;
     this.week = 1;
     this.currentExam = null;
     this.examAnswers = [];
     this.energy = clamp(this.energy + 40); // 假期恢复
-    this.log.unshift(`第 ${result.semester} 学期结束，成绩 ${score} 分。`);
+    this.checkAchievements();
     return { semesterResult: result, nextSemester: this.semester, nextSemesterName: semesterLabel(this.semester) };
   }
 
@@ -683,12 +1841,372 @@ class GameCore {
       semester: this.semester, week: this.week, completed: this.completed,
       visited: this.visited, examScores: this.examScores, log: this.log.slice(0, 40),
       affinity: this.affinity, requests: this.requests, resolvedRequests: this.resolvedRequests,
-      triggers: this.triggers, pendingChains: this.pendingChains, absoluteWeek: this.absoluteWeek
+      triggers: this.triggers, pendingChains: this.pendingChains, absoluteWeek: this.absoluteWeek,
+      choiceLog: this.choiceLog.slice(-120), choiceSeq: this.choiceSeq,
+      seedCode: this.seedCode, rngState: this.rng.getState(),
+      playthrough: this.playthrough, legacyId: this.legacyId,
+      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared,
+      achievements: this.achievements.slice(), achievementLog: this.achievementLog.slice(),
+      energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
+      perfectExams: this.perfectExams, calmExams: this.calmExams,
+      perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
+      burnedExams: this.burnedExams
     };
+  }
+
+  // 从存档还原一局：种子码决定随机序列，rngState 决定序列走到了第几步，
+  // 所以还原之后继续玩，抽到的考题和结局都和存档时一模一样。
+  static restore(state) {
+    const core = new GameCore(state.characterId, state.seedCode);
+    core.stats = { ...state.stats };
+    core.energy = state.energy;
+    core.semester = state.semester;
+    core.week = state.week;
+    core.completed = state.completed.slice();
+    core.visited = { ...state.visited };
+    core.examScores = state.examScores.slice();
+    core.choiceLog = state.choiceLog.map(entry => ({ ...entry, effects: { ...entry.effects } }));
+    // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
+    core.log = (state.log || []).slice();
+    core.affinity = { ...(state.affinity || {}) };
+    core.requests = (state.requests || []).map(item => ({ ...item }));
+    core.resolvedRequests = (state.resolvedRequests || []).slice();
+    core.triggers = (state.triggers || []).map(item => ({ ...item }));
+    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
+    // 周目继承与因果记录的进度同样要还原
+    if (state.playthrough !== undefined) core.playthrough = state.playthrough;
+    if (state.legacyId) {
+      core.legacyId = state.legacyId;
+      core.legacy = LEGACY_OPTIONS.find(item => item.id === state.legacyId) || null;
+    }
+    core.legacyEnergyBonus = state.legacyEnergyBonus || 0;
+    core.hiddenCleared = (state.hiddenCleared || []).slice();
+    if (state.choiceSeq !== undefined) core.choiceSeq = state.choiceSeq;
+    if (state.rngState !== undefined) core.rng.setState(state.rngState);
+    // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
+    if (state.achievements !== undefined) core.achievements = state.achievements.slice();
+    if (state.achievementLog !== undefined) core.achievementLog = state.achievementLog.map(item => ({ ...item }));
+    if (state.energyLowReached !== undefined) core.energyLowReached = state.energyLowReached;
+    if (state.bestExamScore !== undefined) core.bestExamScore = state.bestExamScore;
+    if (state.perfectExams !== undefined) core.perfectExams = state.perfectExams;
+    if (state.calmExams !== undefined) core.calmExams = state.calmExams;
+    if (state.perfectScoreExams !== undefined) core.perfectScoreExams = state.perfectScoreExams;
+    if (state.minExamScore !== undefined) core.minExamScore = state.minExamScore;
+    if (state.burnedExams !== undefined) core.burnedExams = state.burnedExams;
+    return core;
   }
 }
 
-module.exports = { GameCore, clamp };
+module.exports = { GameCore, pickExamQuestions, clamp, EFFECT_LABELS, effectLabel, effectTags, EXAM_QUESTION_MS };
+
+};
+modules['choicelog'] = function(module, exports, require) {
+const { semesterLabel, statName } = require('content');
+
+// 把引擎记录的选择日志整理成两端共用的展示数据：最新的一次排在最前。
+// 浏览器预览和小程序都消费这份数据，保证两边看到的选择回顾完全一致。
+function buildChoiceLogView(entries) {
+  return (entries || []).slice().reverse().map((entry, index) => ({
+    id: `${entry.sceneId}-${entry.semester}-${entry.week}-${index}`,
+    semester: entry.semester,
+    semesterName: semesterLabel(entry.semester),
+    week: entry.week,
+    sceneId: entry.sceneId,
+    sceneName: entry.sceneName,
+    questTitle: entry.questTitle,
+    choiceText: entry.choiceText,
+    repeat: !!entry.repeat,
+    repeatLabel: entry.repeat ? '重复体验 · 收益递减' : '首次体验',
+    effects: Object.keys(entry.effects || {}).map(key => ({
+      key,
+      name: statName(key),
+      value: entry.effects[key]
+    }))
+  }));
+}
+
+module.exports = { buildChoiceLogView };
+
+};
+modules['random'] = function(module, exports, require) {
+// 种子码：6 位、30 bit，用 32 个没有歧义字符（去掉 0 O 1 I）编码，短到能手打。
+const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CODE_LENGTH = 6;
+const SEED_SPACE = 32 ** CODE_LENGTH;
+
+// 种子码 → 种子；非法输入返回 null
+function decodeSeed(code) {
+  if (typeof code !== 'string') return null;
+  const text = code.trim().toUpperCase().replace(/[\s-]/g, '');
+  if (text.length !== CODE_LENGTH) return null;
+  let seed = 0;
+  for (let i = 0; i < text.length; i++) {
+    const index = CODE_ALPHABET.indexOf(text[i]);
+    if (index < 0) return null;
+    seed = seed * 32 + index;
+  }
+  return seed;
+}
+
+// 种子 → 种子码
+function encodeSeed(seed) {
+  let value = ((seed >>> 0) % SEED_SPACE);
+  let code = '';
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    code = CODE_ALPHABET[value % 32] + code;
+    value = Math.floor(value / 32);
+  }
+  return code;
+}
+
+// 确定性随机序列：同一个种子必然给出同一串数（mulberry32）
+// 额外给出 getState / setState，好让一局的中途状态可以被存档、还原。
+function createRng(seed) {
+  let state = seed >>> 0;
+  const next = function () {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+  next.getState = () => state;
+  next.setState = nextState => { state = nextState >>> 0; };
+  return next;
+}
+
+// 铸一局的新种子码：这是全局唯一需要熵的地方，熵由调用方递进来，
+// 所以引擎与数据层自己不含任何非确定性随机来源。
+function randomSeedCode(entropy) {
+  if (typeof entropy !== 'function') throw new Error('randomSeedCode 需要一个熵源');
+  return encodeSeed(Math.floor(entropy() * SEED_SPACE));
+}
+
+const SEED_HINT_BLANK = '留空则随机开启新的一局；填入同学的种子码，可以复现他的四年';
+const SEED_HINT_VALID = '这一局将按这个种子码开始，同码可复现';
+const SEED_HINT_INVALID = '种子码不合法，请输入 6 位字母数字（不含 0 O 1 I）';
+
+// 界面输入的种子码 → 这一局真正使用的种子码。浏览器与小程序共用这一份规则。
+// 留空表示「用这一局自动生成的码」，合法就照用，非法就把原因说清楚。
+function resolveSeedInput(input) {
+  const value = String(input || '').trim();
+  if (!value) return { blank: true };
+  const seed = decodeSeed(value);
+  if (seed === null) return { error: SEED_HINT_INVALID };
+  return { code: encodeSeed(seed), hint: SEED_HINT_VALID };
+}
+
+// 玩家按下「使用」时用：留空就摇一局新的种子码，合法就照用，非法就报错。
+function applySeedInput(input, entropy) {
+  const result = resolveSeedInput(input);
+  if (result.blank) return { code: randomSeedCode(entropy), hint: SEED_HINT_BLANK };
+  if (result.error) return { error: SEED_HINT_INVALID };
+  return result;
+}
+
+module.exports = {
+  CODE_ALPHABET, CODE_LENGTH, decodeSeed, encodeSeed, createRng, randomSeedCode,
+  resolveSeedInput, applySeedInput, SEED_HINT_BLANK, SEED_HINT_VALID, SEED_HINT_INVALID
+};
+
+};
+modules['save'] = function(module, exports, require) {
+/* 周目存档（meta save）
+ *
+ * 这里存的不是「这一局的进度」，而是「跨周目留下来的一件事」：
+ *   - 玩过几周目、上一局是什么结局、四年最好成绩
+ *   - 上一局的最高属性（决定下一周目能继承哪些遗物）
+ *   - 已经解锁过的隐藏事件
+ *   - 上一局最后几个选择的摘要（因果面板的「上一周目回声」）
+ *
+ * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
+ */
+const { LEGACY_OPTIONS, HIDDEN_EVENTS } = require('content');
+
+const META_KEY = 'qingwu-meta-v1';
+const STAT_KEYS = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
+const TOTAL_HIDDEN = Object.keys(HIDDEN_EVENTS).reduce((sum, scene) => sum + HIDDEN_EVENTS[scene].length, 0);
+
+let memoryStore = {};
+
+function memoryBackend() {
+  return {
+    type: 'memory',
+    get: key => (key in memoryStore ? memoryStore[key] : null),
+    set: (key, value) => { memoryStore[key] = value; },
+    remove: key => { delete memoryStore[key]; }
+  };
+}
+
+function wxBackend() {
+  return {
+    type: 'wx',
+    get: key => { try { return wx.getStorageSync(key) || null; } catch (error) { return null; } },
+    set: (key, value) => { try { wx.setStorageSync(key, value); } catch (error) { /* 存不下就算了 */ } },
+    remove: key => { try { wx.removeStorageSync(key); } catch (error) { /* ignore */ } }
+  };
+}
+
+function localBackend() {
+  return {
+    type: 'local',
+    get: key => {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (error) { return null; }
+    },
+    set: (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* ignore */ } },
+    remove: key => { try { localStorage.removeItem(key); } catch (error) { /* ignore */ } }
+  };
+}
+
+function detectBackend() {
+  if (typeof wx !== 'undefined' && wx && typeof wx.getStorageSync === 'function') return wxBackend();
+  if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function') return localBackend();
+  return memoryBackend();
+}
+
+function backend(store) { return store || detectBackend(); }
+
+function emptyMeta() {
+  return {
+    version: 1,
+    playthroughs: 0,                 // 已经走完的周目数
+    runs: 0,                        // 开局次数（含没走完的）
+    bestScore: 0,
+    bestStats: { knowledge: 0, fitness: 0, mood: 0, social: 0, practice: 0 },
+    endings: [],                    // 见过的结局 id
+    hiddenEvents: [],               // 解锁过的隐藏事件 id
+    lastEnding: null,               // { id, title, tag, score }
+    lastLegacy: null,               // 上一次继承的遗物 id
+    lastCharacter: null,
+    lastChoiceLog: [],              // 上一局最后几个选择，给因果面板做回声
+    updatedAt: 0
+  };
+}
+
+// 计数类字段统一收成非负整数：脏存档里的负数 / NaN / 小数都不该带进周目判定
+function toCount(value) {
+  const num = Math.floor(Number(value));
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+function normalize(raw) {
+  const meta = emptyMeta();
+  if (!raw || typeof raw !== 'object') return meta;
+  meta.version = Number(raw.version) || 1;
+  meta.playthroughs = toCount(raw.playthroughs);
+  meta.runs = toCount(raw.runs);
+  meta.bestScore = Math.min(100, toCount(raw.bestScore));
+  STAT_KEYS.forEach(key => {
+    const value = raw.bestStats ? Number(raw.bestStats[key]) : 0;
+    meta.bestStats[key] = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  });
+  meta.endings = Array.isArray(raw.endings) ? raw.endings.filter(id => typeof id === 'string') : [];
+  meta.hiddenEvents = Array.isArray(raw.hiddenEvents) ? raw.hiddenEvents.filter(id => typeof id === 'string') : [];
+  meta.lastEnding = raw.lastEnding && typeof raw.lastEnding === 'object' ? raw.lastEnding : null;
+  meta.lastLegacy = typeof raw.lastLegacy === 'string' ? raw.lastLegacy : null;
+  meta.lastCharacter = typeof raw.lastCharacter === 'string' ? raw.lastCharacter : null;
+  meta.lastChoiceLog = Array.isArray(raw.lastChoiceLog) ? raw.lastChoiceLog.slice(-8) : [];
+  meta.updatedAt = Number(raw.updatedAt) || 0;
+  return meta;
+}
+
+function readMeta(store) {
+  let raw = null;
+  try { raw = backend(store).get(META_KEY); } catch (error) { raw = null; }
+  return normalize(raw);
+}
+
+function writeMeta(meta, store) {
+  const next = normalize(meta);
+  next.updatedAt = Date.now();
+  try { backend(store).set(META_KEY, next); } catch (error) { /* ignore */ }
+  return next;
+}
+
+function clearMeta(store) {
+  try { backend(store).remove(META_KEY); } catch (error) { /* ignore */ }
+  memoryStore = {};
+}
+
+// 一局走完（不论结局好坏）就把这一局的成绩并进存档
+function recordRun(core, store) {
+  const meta = readMeta(store);
+  meta.playthroughs += 1;
+  meta.runs += 1;
+  if (core.ending) {
+    meta.lastEnding = {
+      id: core.ending.id, title: core.ending.title, tag: core.ending.tag, score: core.ending.score
+    };
+    meta.bestScore = Math.max(meta.bestScore, core.ending.score || 0);
+    if (core.ending.id && !meta.endings.includes(core.ending.id)) meta.endings.push(core.ending.id);
+  }
+  STAT_KEYS.forEach(key => {
+    meta.bestStats[key] = Math.max(meta.bestStats[key] || 0, core.stats[key] || 0);
+  });
+  (core.hiddenCleared || []).forEach(id => {
+    if (!meta.hiddenEvents.includes(id)) meta.hiddenEvents.push(id);
+  });
+  if (core.legacyId) meta.lastLegacy = core.legacyId;
+  if (core.character) meta.lastCharacter = core.character.id;
+  meta.lastChoiceLog = (core.choiceLog || []).slice(-6).map(entry => ({
+    at: entry.at, title: entry.title, choice: entry.choice, type: entry.type
+  }));
+  return writeMeta(meta, store);
+}
+
+// 上一周目的成绩够不够格继承这一项
+function isUnlocked(option, meta) {
+  const unlock = option.unlock || {};
+  if (unlock.playthrough && (meta.playthroughs || 0) < unlock.playthrough) return false;
+  if (unlock.stat && (meta.bestStats[unlock.stat] || 0) < unlock.at) return false;
+  return true;
+}
+
+// 继承选择 UI 要的列表：每项都带上「能不能选」和「为什么不能选」
+function legacyOptions(meta) {
+  return LEGACY_OPTIONS.map(option => {
+    const unlocked = isUnlocked(option, meta);
+    const best = option.unlock && option.unlock.stat ? meta.bestStats[option.unlock.stat] || 0 : null;
+    return {
+      ...option,
+      unlocked,
+      best,
+      progressText: unlocked ? option.unlockText : `${option.unlockText}（当前 ${best === null ? 0 : best}）`
+    };
+  });
+}
+
+// 默认选中：上一局继承过的那件还在，就继续；否则选第一件能用的
+function defaultLegacy(meta) {
+  const options = legacyOptions(meta).filter(option => option.unlocked);
+  if (!options.length) return null;
+  if (meta.lastLegacy && options.some(option => option.id === meta.lastLegacy)) return meta.lastLegacy;
+  return options[0].id;
+}
+
+function summary(meta) {
+  return {
+    playthroughs: meta.playthroughs || 0,
+    bestScore: meta.bestScore || 0,
+    endings: meta.endings.slice(),
+    endingCount: meta.endings.length,
+    hiddenCleared: meta.hiddenEvents.slice(),
+    hiddenTotal: TOTAL_HIDDEN,
+    lastEnding: meta.lastEnding,
+    lastLegacy: meta.lastLegacy,
+    lastChoiceLog: meta.lastChoiceLog.slice()
+  };
+}
+
+module.exports = {
+  META_KEY, TOTAL_HIDDEN, STAT_KEYS,
+  emptyMeta, normalize, readMeta, writeMeta, clearMeta, recordRun,
+  isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend
+};
 
 };
 modules['renderer'] = function(module, exports, require) {
@@ -777,6 +2295,23 @@ const FIG = {
 const STANDEE_SRC = 'assets/characters/';
 const _standeeCache = {};
 
+/* 四角采样判断这张图是不是已经带透明底 */
+function isPreMatted(img) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return false;
+  if (typeof document === 'undefined' || !document.createElement) return false;
+  const cv = document.createElement('canvas');
+  cv.width = 8; cv.height = 8;
+  const g = cv.getContext('2d');
+  if (!g) return false;
+  g.drawImage(img, 0, 0, 8, 8);
+  const d = g.getImageData(0, 0, 8, 8).data;
+  let clear = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 12) clear++;
+  return clear >= 48;                 // 64 个采样点里大半透明，就当已抠好
+}
+
 function matteStandee(img) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
@@ -848,7 +2383,16 @@ function standeeTexture(id, view) {
   _standeeCache[key] = null;
   if (typeof document === 'undefined' || !document.createElement) return null;
   const img = document.createElement('img');
-  img.onload = () => { const sp = matteStandee(img); if (sp) _standeeCache[key] = sp; };
+  img.onload = () => {
+    // 离线已经抠好透明底的图，不能再走一遍泛洪 + 强制 alpha：
+    // matteStandee 会把边缘像素的 alpha 钉成 168，而它们的 RGB 仍混着白底，
+    // 画到草地上就是一圈浅灰描边。
+    if (isPreMatted(img)) {
+      _standeeCache[key] = { cv: img, w: img.naturalWidth, h: img.naturalHeight };
+      return;
+    }
+    const sp = matteStandee(img); if (sp) _standeeCache[key] = sp;
+  };
   img.src = STANDEE_SRC + id + '_standee' + suffix + '.png';
   return null;
 }
@@ -877,7 +2421,7 @@ function walkTexture(id, n, view) {
   // 侧面沿用旧命名；正面 / 背面加 f / b 后缀，各自是独立素材
   const tail = v === 'front' ? '_walk_f' + n : v === 'back' ? '_walk_b' + n : '_walk' + n;
   // 换图后必须带版本串：预览面板会按 URL 缓存旧图，导致「站着是新形象、一走还是旧图」
-  img.src = STANDEE_SRC + id + tail + '.png?v=8';
+  img.src = STANDEE_SRC + id + tail + '.png?v=13';
   return null;
 }
 
@@ -2225,16 +3769,12 @@ class CampusRenderer {
     objects.push({ y: 850, draw: () => this.drawFountain(ctx) });
     objects.push({ y: player.y, draw: () => this.drawPerson(ctx, { ...player, ...character }, true, time) });
     objects.sort((a,b) => a.y - b.y).forEach(item => item.draw());
-    // Door markers
+    // Door markers：只在门口留一圈呼吸的发光脚印，不再往画布上写「进入XX」文字
     BUILDINGS.forEach(b => {
       const active = this.nearby && this.nearby.id === b.id;
       const pulse = 1 + Math.sin(time * .005) * .12;
       ctx.strokeStyle = active ? '#fff4a8' : 'rgba(255,248,199,.7)'; ctx.lineWidth = active ? 4 : 2;
       ctx.beginPath(); ctx.ellipse(b.doorX, b.doorY + 13, 23 * pulse, 10 * pulse, 0, 0, TAU); ctx.stroke();
-      if (active) {
-        ctx.fillStyle = 'rgba(43,63,54,.88)'; roundedRect(ctx, b.doorX - 68, b.doorY - 40, 136, 28, 14); ctx.fill();
-        text(ctx, `进入${b.name}`, b.doorX, b.doorY - 26, 13, '#fff8df', 'center', 'bold');
-      }
     });
     this.drawRequestMarkers(ctx, time);
     ctx.restore();
@@ -2494,7 +4034,10 @@ class CampusWorld {
   visitorPositions() {
     const map = {};
     Object.keys(this.visitors).forEach(id => {
-      map[id] = { x: this.visitors[id].x, y: this.visitors[id].y };
+      const v = this.visitors[id];
+      // moving / facing 必须一起传：渲染器靠它们决定切走路帧、画侧面还是正面。
+      // 只给坐标的话，NPC 会永远正面朝下、用站立图平移，看着像滑行的幽灵。
+      map[id] = { x: v.x, y: v.y, moving: !!v.moving, facing: v.facing || 'down' };
     });
     return map;
   }
