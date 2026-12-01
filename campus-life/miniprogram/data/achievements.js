@@ -13,11 +13,13 @@ const ACHIEVEMENT_CATEGORIES = {
 // hidden: true 为隐藏成就——图鉴中只显示「？？？」，解锁后才显形
 const ACHIEVEMENTS = [
   // ---- 图鉴：故事收集与场景探索 ----
+  // 门槛按一周目可达上限校准（8 学期 × 4 周 = 32 次选择，最多完成 32 段不同故事）。
+  // id 保留历史命名以兼容旧存档，desc/check/progress 的阈值才是真实门槛。
   { id: 'first-story', cat: 'story', icon: '启', tier: 'bronze', name: '初次启程', desc: '完成第一段校园故事', check: s => s.completedCount >= 1, progress: s => [s.completedCount, 1] },
-  { id: 'story-16', cat: 'story', icon: '书', tier: 'bronze', name: '故事收集者', desc: '完成 16 段校园故事', check: s => s.completedCount >= 16, progress: s => [s.completedCount, 16] },
-  { id: 'story-32', cat: 'story', icon: '藏', tier: 'silver', name: '校园通', desc: '完成 32 段校园故事', check: s => s.completedCount >= 32, progress: s => [s.completedCount, 32] },
-  { id: 'story-48', cat: 'story', icon: '档', tier: 'silver', name: '青梧档案馆', desc: '完成 48 段校园故事', check: s => s.completedCount >= 48, progress: s => [s.completedCount, 48] },
-  { id: 'story-all', cat: 'story', icon: '鉴', tier: 'gold', name: '图鉴全收', desc: '集齐全部 64 段校园故事', check: s => s.completedCount >= s.totalStories, progress: s => [s.completedCount, s.totalStories] },
+  { id: 'story-16', cat: 'story', icon: '书', tier: 'bronze', name: '故事收集者', desc: '完成 12 段校园故事', check: s => s.completedCount >= 12, progress: s => [s.completedCount, 12] },
+  { id: 'story-32', cat: 'story', icon: '藏', tier: 'silver', name: '校园通', desc: '完成 20 段校园故事', check: s => s.completedCount >= 20, progress: s => [s.completedCount, 20] },
+  { id: 'story-48', cat: 'story', icon: '档', tier: 'silver', name: '青梧档案馆', desc: '完成 26 段校园故事', check: s => s.completedCount >= 26, progress: s => [s.completedCount, 26] },
+  { id: 'story-all', cat: 'story', icon: '鉴', tier: 'gold', name: '图鉴全收', desc: '集齐一周目全部 32 段校园故事', check: s => s.completedCount >= s.reachableStories, progress: s => [s.completedCount, s.reachableStories] },
   { id: 'all-scenes', cat: 'story', icon: '迹', tier: 'silver', name: '踏遍青梧', desc: '在全部 8 个场景留下足迹', check: s => s.visitedScenes >= s.totalScenes, progress: s => [s.visitedScenes, s.totalScenes] },
   { id: 'scene-master', cat: 'story', icon: '专', tier: 'silver', name: '场景大师', desc: '把某一个场景的 8 个任务全部做完', check: s => s.sceneMaxCompleted >= s.sceneQuestTarget, progress: s => [s.sceneMaxCompleted, s.sceneQuestTarget] },
   { id: 'revisit', cat: 'story', icon: '温', tier: 'bronze', name: '重温旧事', desc: '重温一段已完成的故事', check: s => s.repeatedQuests >= 1, progress: s => [s.repeatedQuests, 1] },
@@ -53,6 +55,8 @@ const ACHIEVEMENTS = [
   { id: 'semester-6', cat: 'career', icon: '暮', tier: 'silver', name: '毕业倒计时', desc: '读完前六个学期，进入大学最后一年', check: s => s.semestersFinished >= 6, progress: s => [s.semestersFinished, 6] },
   { id: 'graduate', cat: 'career', icon: '毕', tier: 'gold', name: '顺利毕业', desc: '走完八个学期，迎来毕业结局', check: s => s.graduated, progress: s => [s.semestersFinished, 8] },
   { id: 'star-of-qingwu', cat: 'career', icon: '星', tier: 'gold', name: '青梧之星', desc: '以「群星之间的求知者」结局毕业', check: s => s.endingId === 'scholar', progress: s => [s.endingId === 'scholar' ? 1 : 0, 1] },
+  { id: 'crowd-light', cat: 'career', icon: '灯', tier: 'gold', name: '众人之光', desc: '以「让每个人发光的人」结局毕业', check: s => s.endingId === 'leader', progress: s => [s.endingId === 'leader' ? 1 : 0, 1] },
+  { id: 'dream-maker', cat: 'career', icon: '匠', tier: 'gold', name: '造梦之手', desc: '以「把想法变成现实的人」结局毕业', check: s => s.endingId === 'maker', progress: s => [s.endingId === 'maker' ? 1 : 0, 1] },
   { id: 'rest-ending', cat: 'career', icon: '憩', tier: 'silver', name: '学会休息的人', desc: '以「认真生活的追光者」结局毕业', check: s => s.endingId === 'sunshine', progress: s => [s.endingId === 'sunshine' ? 1 : 0, 1] },
   { id: 'second-chance', cat: 'career', icon: '逆', tier: 'silver', name: '逆风翻盘', desc: '以「正在生长的普通大人」结局毕业', check: s => s.endingId === 'ordinary', progress: s => [s.endingId === 'ordinary' ? 1 : 0, 1] },
   { id: 'graduate-lin', cat: 'career', icon: '夏', tier: 'bronze', name: '知夏的答卷', desc: '以林知夏的身份完成毕业', check: s => s.graduated && s.characterId === 'lin', progress: s => [s.graduated && s.characterId === 'lin' ? 1 : 0, 1] },

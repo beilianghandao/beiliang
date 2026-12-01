@@ -238,6 +238,9 @@ class GameCore {
       energyLowReached: this.energyLowReached,
       completedCount: this.completed.length,
       totalStories: Object.values(EVENTS).reduce((sum, scene) => sum + scene.quests.length, 0),
+      // 一周目可达的不同故事上限：每学期 weeksPerSemester 周、共 maxSemesters 学期，
+      // 每周选择只完成 1 个不同 key，故上限 = 学期数 × 周数（默认 8 × 4 = 32）。
+      reachableStories: this.maxSemesters * this.weeksPerSemester,
       visitedScenes: Object.keys(sceneCounts).length,
       totalScenes: Object.keys(EVENTS).length,
       sceneMaxCompleted: Object.keys(EVENTS).reduce((max, sceneId) => Math.max(max, sceneCounts[sceneId] || 0), 0),
