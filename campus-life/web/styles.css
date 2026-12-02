@@ -326,3 +326,24 @@
 .header-button.achv-button{font:20px serif}
 .achv-panel{max-height:82vh;display:flex;flex-direction:column;overflow:hidden}
 .achv-panel .achv-grid{flex:1;min-height:0}
+
+/* 结局页的四年时间轴 */
+.ending-timeline{margin:18px 0 6px;text-align:left}
+.timeline-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.timeline-head b{font-size:13px;letter-spacing:3px;color:#8a7a5c}
+.timeline-head small{font-size:11px;color:#a9a08c}
+.timeline-list{max-height:250px;overflow-y:auto;padding-right:6px}
+.timeline-group{margin-bottom:12px}
+.timeline-semester{font-size:11px;letter-spacing:2px;color:#b08a5a;margin:4px 0 4px 2px}
+.timeline-item{display:flex;gap:10px;align-items:flex-start;padding:5px 0}
+.timeline-dot{flex:0 0 auto;width:9px;height:9px;margin-top:6px;border-radius:50%;background:#c9c2ae;box-shadow:0 0 0 3px #fffdf4}
+.timeline-item.warm .timeline-dot{background:#c07a5a}
+.timeline-item.cold .timeline-dot{background:#8f9bb0}
+.timeline-item.chain .timeline-dot{background:#a67fb8}
+.timeline-item.exam .timeline-dot{background:#5d7ea8}
+.timeline-item.ending .timeline-dot{background:#c96a7a}
+.timeline-item.start .timeline-dot{background:#5b9271}
+.timeline-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.timeline-text b{font-size:13px;font-weight:600;color:#43564b}
+.timeline-text small{font-size:11px;color:#9a896e}
+

@@ -12,5 +12,7 @@ jobs:
         with:
           node-version: 20
       - run: npm test
+      - run: npm run test:accept
+      - run: npm run test:seed
       - run: npm run check
       - run: npm run build

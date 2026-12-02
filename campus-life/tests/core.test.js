@@ -366,9 +366,10 @@ test('答应请求加好感度，拒绝则掉好感度', () => {
   const game = new GameCore('lin', SEED);
   game.applyChoice('library', 0, 0);
   const request = game.pendingRequests()[0];
+  const before = game.affinityOf(request.npc);
   const accepted = game.resolveRequest(request.id, 0);
   assert.ok(accepted.affinity > 0);
-  assert.strictEqual(game.affinityOf(request.npc), accepted.affinity);
+  assert.strictEqual(game.affinityOf(request.npc), before + accepted.affinity);
   assert.strictEqual(game.requests.length, 0);
   assert.ok(game.resolvedRequests.includes(request.id));
   // 同一个请求不会再来第二次
@@ -380,17 +381,19 @@ test('拒绝请求会拉低好感度', () => {
   const game = new GameCore('lin', SEED);
   game.applyChoice('library', 0, 0);
   const request = game.pendingRequests()[0];
+  const before = game.affinityOf(request.npc);
   const refused = game.resolveRequest(request.id, 1);
   assert.ok(refused.affinity < 0);
-  assert.strictEqual(game.affinityOf(request.npc), refused.affinity);
+  assert.strictEqual(game.affinityOf(request.npc), before + refused.affinity);
 });
 
 test('好感度达到门槛才解锁更高级的请求', () => {
   const game = new GameCore('lin', SEED);
   game.semester = 3;
-  game.affinity.npc1 = 29;
+  const target = REQUESTS.find(item => item.id === 'req-npc1-b');
+  game.affinity.npc1 = target.requires.affinity - 1;
   assert.ok(!game.eligibleRequests().some(item => item.id === 'req-npc1-b'));
-  game.affinity.npc1 = 30;
+  game.affinity.npc1 = target.requires.affinity;
   assert.ok(game.eligibleRequests().some(item => item.id === 'req-npc1-b'));
 });
 
@@ -399,7 +402,8 @@ test('请求拖太久没人管，NPC 会走并掉好感度', () => {
   game.applyChoice('library', 0, 0);
   const request = game.pendingRequests()[0];
   const before = game.affinityOf(request.npc);
-  for (let i = 0; i < 4; i++) game.applyChoice('library', 0, 0);
+  // 这几周只做不会涨好感的选择（去湖边吹风），好让掉的好感看得清楚
+  for (let i = 0; i < 4; i++) game.applyChoice('library', 0, 2);
   assert.ok(game.affinityOf(request.npc) < before, '被放鸽子的关系应该变差');
 });
 

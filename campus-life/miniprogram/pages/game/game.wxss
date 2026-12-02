@@ -297,3 +297,24 @@
 .achv-badge { position: absolute; top: -8rpx; right: -10rpx; min-width: 28rpx; height: 28rpx; padding: 0 7rpx; border-radius: 14rpx; background: #b08d57; color: #fff; font-size: 16rpx; line-height: 28rpx; text-align: center; box-shadow: 0 3rpx 9rpx rgba(0,0,0,.2); }
 .achv-panel { max-height: 82vh; display: flex; flex-direction: column; }
 .achv-panel .achv-grid { flex: 1; min-height: 0; }
+/* 结局页的四年时间轴 */
+.ending-timeline{margin:26rpx 0 12rpx;text-align:left}
+.timeline-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12rpx}
+.timeline-head text:first-child{font-size:23rpx;letter-spacing:4rpx;color:#8a7a5c}
+.timeline-count{font-size:19rpx;color:#a9a08c}
+.timeline-list{max-height:520rpx}
+.timeline-group{margin-bottom:18rpx}
+.timeline-semester{font-size:19rpx;letter-spacing:3rpx;color:#b08a5a;margin:6rpx 0 8rpx 4rpx}
+.timeline-item{display:flex;gap:16rpx;align-items:flex-start;padding:6rpx 0}
+.timeline-dot{flex:0 0 auto;width:14rpx;height:14rpx;margin-top:10rpx;border-radius:50%;background:#c9c2ae}
+.timeline-item.warm .timeline-dot{background:#c07a5a}
+.timeline-item.cold .timeline-dot{background:#8f9bb0}
+.timeline-item.chain .timeline-dot{background:#a67fb8}
+.timeline-item.exam .timeline-dot{background:#5d7ea8}
+.timeline-item.ending .timeline-dot{background:#c96a7a}
+.timeline-item.start .timeline-dot{background:#5b9271}
+.timeline-text{display:flex;flex-direction:column;gap:4rpx;min-width:0}
+.timeline-text text{font-size:24rpx;color:#43564b}
+.timeline-sub{font-size:19rpx !important;color:#9a896e !important}
+.timeline-canvas{position:fixed;left:-3000rpx;top:0;width:750px;height:10px;opacity:0;pointer-events:none}
+

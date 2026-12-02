@@ -228,6 +228,7 @@ function softHint(text) {
 
 function updateHUD() {
   $('#week-pill').textContent = `${core.semesterName} · 第 ${Math.min(core.week, core.weeksPerSemester)} / ${core.weeksPerSemester} 周`;
+  $('#seed-pill').textContent = `种子 ${core.seedCode}`;
   $('#profile-avatar').innerHTML = `<img src="assets/characters/${core.character.avatar}" alt="${core.character.name}">`; $('#profile-avatar').style.background = 'transparent';
   $('#profile-name').textContent = core.character.name; $('#profile-title').textContent = core.character.title;
   $('#energy-value').textContent = core.energy; $('#energy-bar').style.width = `${core.energy}%`;
@@ -394,7 +395,12 @@ function showQuest(index, keepRound) {
       <h2 class="story-title">${quest.title}</h2>
       <div class="speaker-row"><div class="speaker-avatar" style="background:${scene.color}"><img src="assets/characters/${eventAvatar[sceneId] || 'npc1_avatar.png'}" alt="${scene.speaker}"></div><div><div class="speaker-name">${scene.speaker}</div><div class="speaker-role">${scene.role}</div></div>${hidden ? '<span class="affinity-chip hidden-chip">隐藏事件</span>' : ''}</div>
       <div class="story-text">${round.text}</div>
-      <div class="choices">${round.choices.map((choice, i) => `<button class="choice" data-choice="${i}"><span class="choice-index">${i + 1}</span><span class="choice-body">${choice.text}<span class="choice-hint">${softHint(choice.hint)}${done ? ' · 重温收益递减' : ''}</span></span><span class="choice-arrow">›</span></button>`).join('')}</div>
+      <div class="choices">${round.choices.map((choice, i) => {
+        // 最后一轮才结算好感，所以只有这一轮才提示「好感 +N」
+        const gain = isFinal ? core.affinityPreview(sceneId, index, i) : 0;
+        const relationHint = gain ? ` · 好感 +${gain}` : '';
+        return `<button class="choice" data-choice="${i}"><span class="choice-index">${i + 1}</span><span class="choice-body">${choice.text}<span class="choice-hint">${softHint(choice.hint)}${relationHint}${done ? ' · 重温收益递减' : ''}</span></span><span class="choice-arrow">›</span></button>`;
+      }).join('')}</div>
       <div class="story-footer">${footer}</div>
       ${logLink}
     </div></article>`, 'scene');
@@ -527,6 +533,7 @@ function showGuide() {
     ['自由探索','拖动摇杆、使用 WASD / 方向键，或点击地面寻路。走近建筑入口与 NPC 即可进入场景接任务。'],
     ['做出选择','16 个任务各有多个选项。重复完成仍有收益，但属性成长会递减。'],
     ['有人会来找你','同学会带着请求找上门，你可以答应或拒绝。好感度记录你每一次选择，也决定你们之后能走多近。'],
+    ['关系要经营','和一个人一起做完事情，好感也会涨——帮了人的选项给得多，一个人待着给 0。熟悉之后，这个人的请求会来找你，行动收益也会更高。'],
     ['小决定会滚大','一次翘课会在几周后连锁引发点名、辅导员谈话、家长来电。右上角的 ✉ 提醒你还有什么事没处理。'],
     ['选择有因果','右上角的「因」随时可以翻：每一次选择、当场的影响，以及它几周后引发了什么，都按学期记在里面，不用事后回想。'],
     ['周目会累积','毕业之后可以带着一样东西重开：属性、道具、每周精力或一份好感。继承不同的东西，会让对应场景里藏着的隐藏事件显形。'],
@@ -556,13 +563,85 @@ function showSemesterResult(result) {
   openModal('semester', `<article class="small-panel"><div class="exam-emblem" style="border-color:#7d9275;color:#5f7a5f">假</div><div class="panel-kicker">SEMESTER COMPLETE</div><h2 class="panel-title">${result.semesterName} 结束</h2><div class="score-ring"><b>${result.score}</b><small>期末成绩</small></div>${chart}${semesterAchvChipsHTML(result.semester)}<p class="exam-desc">假期里你好好休整了一番，精力大幅恢复。<br>接下来是 <b>${semesterLabel(result.semester + 1)}</b>，继续书写你的大学故事。</p><div class="exam-rule"><span>答对</span><b>${result.correct} / 5 题</b><span>超时</span><b>${result.timeouts || 0} 题</b></div><div class="exam-rule"><span>累计学期</span><b>${core.examScores.length} / 8</b><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b></div><button class="primary-button" data-action="close">进入${semesterLabel(result.semester + 1)} →</button><button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}</article>`);
 }
 
+// 结局页的四年时间轴：按学期分组，把这一局的关键转折点摆出来
+function timelineHtml(timeline) {
+  if (!timeline || !timeline.length) return '';
+  const groups = [];
+  timeline.forEach(item => {
+    const last = groups[groups.length - 1];
+    if (last && last.semester === item.semester) last.items.push(item);
+    else groups.push({ semester: item.semester, items: [item] });
+  });
+  return `<div class="ending-timeline">
+    <div class="timeline-head"><b>四年轨迹</b><small>${timeline.length} 个转折点</small></div>
+    <div class="timeline-list">${groups.map(group => `
+      <div class="timeline-group">
+        <div class="timeline-semester">${semesterLabel(group.semester)}</div>
+        ${group.items.map(item => `<div class="timeline-item ${item.tone}"><span class="timeline-dot"></span><div class="timeline-text"><b>${item.title}</b><small>第 ${item.week} 周 · ${item.detail}</small></div></div>`).join('')}
+      </div>`).join('')}</div>
+  </div>`;
+}
+
+// 把四年时间轴画成一张图片，方便分享
+function exportTimelineImage() {
+  const ending = core.ending;
+  if (!ending || !ending.timeline || !ending.timeline.length) return;
+  const entries = ending.timeline;
+  const width = 750;
+  const pad = 48;
+  const rowGap = 48;
+  const headerHeight = 236;
+  const height = headerHeight + entries.length * rowGap + pad;
+  const poster = document.createElement('canvas');
+  poster.width = width; poster.height = height;
+  const g = poster.getContext('2d');
+
+  g.fillStyle = '#f7f3e9';
+  g.fillRect(0, 0, width, height);
+  g.strokeStyle = '#ddd4bf';
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(pad + 9, headerHeight - 34); g.lineTo(pad + 9, height - pad + 10); g.stroke();
+
+  g.fillStyle = '#8a7a5c';
+  g.font = '600 21px "KaiTi", serif';
+  g.fillText('青梧大学 · 四年轨迹', pad, 62);
+  g.fillStyle = '#43564b';
+  g.font = '600 34px "KaiTi", serif';
+  g.fillText(ending.title, pad, 116);
+  g.fillStyle = '#9a896e';
+  g.font = '19px "KaiTi", serif';
+  g.fillText(`${core.character.name} · ${ending.tag} · 四年平均成绩 ${ending.score}`, pad, 156);
+  g.fillText(`种子码 ${ending.seedCode || core.seedCode} · 同一个码可以复现这一局`, pad, 190);
+
+  const toneColor = { start: '#5b9271', warm: '#c07a5a', cold: '#8f9bb0', chain: '#a67fb8', exam: '#5d7ea8', ending: '#c96a7a' };
+  entries.forEach((item, index) => {
+    const y = headerHeight + index * rowGap;
+    g.fillStyle = toneColor[item.tone] || '#c9c2ae';
+    g.beginPath(); g.arc(pad + 9, y, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#43564b';
+    g.font = '600 21px "KaiTi", serif';
+    g.fillText(item.title, pad + 34, y + 7);
+    g.fillStyle = '#9a896e';
+    g.font = '17px "KaiTi", serif';
+    g.fillText(`${semesterLabel(item.semester)} · 第 ${item.week} 周 · ${item.detail}`, pad + 34, y + 31);
+  });
+
+  const link = document.createElement('a');
+  link.download = `青梧大学-${core.character.name}-${ending.seedCode || core.seedCode}.png`;
+  link.href = poster.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 function showEnding(ending) {
   const unlocked = Save.legacyOptions(meta).filter(option => option.unlocked);
   const savedLine = runRecorded
     ? `<div class="ending-legacy"><b>本局已存入存档</b><span>第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked.length} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}</span></div>`
     : '';
   const chart = semesterChartHTML(ending.examScores, -1, `四年成长轨迹 · 毕业均分 ${ending.score}`);
-  openModal('ending', `<article class="ending-panel"><div class="ending-kicker">GRADUATION · 四年旅程结束</div><div class="ending-seal" style="color:${ending.color};border-color:${ending.color}">梧</div><div class="ending-tag">${ending.tag}</div><h2 class="ending-title">${ending.title}</h2><div class="score-ring"><b>${ending.score}</b><small>四年平均成绩</small></div>${chart}<p class="ending-text">${ending.text}</p><div class="ending-stats">${Object.entries(STAT_META).map(([key, meta2]) => `<span>${meta2.name}<b>${core.stats[key]}</b></span>`).join('')}</div><div class="ending-quote">“大学不是一张标准答卷，而是一段允许试错的路。”</div><div class="exam-rule"><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b><span>全对场次</span><b>${core.perfectExams}</b></div><div class="ending-seed">本局种子码 <b>${core.seedCode}</b> · 把它给同学，可以复现同一段四年</div>${savedLine}<button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}<button class="primary-button" data-action="restart">带着一样东西重开 →</button><button class="text-button" data-action="cause">先翻翻这一局的因果</button></article>`);
+  const relation = ending.relation || { total: 0, met: 0, close: 0, devoted: 0 };
+  openModal('ending', `<article class="ending-panel"><div class="ending-kicker">GRADUATION · 四年旅程结束</div><div class="ending-seal" style="color:${ending.color};border-color:${ending.color}">梧</div><div class="ending-tag">${ending.tag}</div><h2 class="ending-title">${ending.title}</h2><div class="score-ring"><b>${ending.score}</b><small>四年平均成绩</small></div>${chart}<p class="ending-text">${ending.text}</p><div class="ending-stats">${Object.entries(STAT_META).map(([key, meta2]) => `<span>${meta2.name}<b>${core.stats[key]}</b></span>`).join('')}</div><div class="ending-stats"><span>关系总分<b>${relation.total}</b></span><span>亲近<b>${relation.close} 人</b></span><span>挚友<b>${relation.devoted} 人</b></span></div>${timelineHtml(ending.timeline)}<div class="ending-quote">“大学不是一张标准答卷，而是一段允许试错的路。”</div><div class="exam-rule"><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b><span>全对场次</span><b>${core.perfectExams}</b></div><div class="ending-seed">本局种子码 <b>${core.seedCode}</b> · 把它给同学，可以复现同一段四年</div>${savedLine}<button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}<button class="secondary-button" data-action="export-timeline">导出时间轴图片</button><button class="primary-button" data-action="restart">带着一样东西重开 →</button><button class="text-button" data-action="cause">先翻翻这一局的因果</button></article>`);
 }
 
 // ============ 成就系统（飘条 / 音效 / 图鉴） ============
@@ -819,7 +898,12 @@ modalContent.addEventListener('click', event => {
     const chainNote = result.chained
       ? `<div class="reply-consequence">这个选择埋下了一个后果：${CHAIN_EVENTS[result.chained.eventId] ? CHAIN_EVENTS[result.chained.eventId].title : result.chained.eventId} 会在 ${Math.max(1, result.chained.fireAt - core.absoluteWeek)} 周后找上来。</div>`
       : '';
-    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${kicker}</div><h2 class="reply-title">${quest.title}</h2><p class="reply-text">${result.reply}</p><div class="effect-list">${effects}</div>${chainNote}<div class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</div><button class="primary-button" data-action="continue">继续校园生活 →</button>${logLink}</article>`, 'scene');
+    // 和这个人共处之后的关系变化，回复面板里直接说出来
+    const relation = result.relation;
+    const relationChip = relation
+      ? `<span class="effect-item ${relation.delta >= 0 ? 'positive' : 'negative'}">${relation.name} 好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}（当前 ${relation.total} · ${relation.tier.name}）</span>`
+      : '';
+    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${kicker}</div><h2 class="reply-title">${quest.title}</h2><p class="reply-text">${result.reply}</p><div class="effect-list">${effects}${relationChip}</div>${chainNote}<div class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</div><button class="primary-button" data-action="continue">继续校园生活 →</button>${logLink}</article>`, 'scene');
     startArt($('#scene-full-art'), scene.art); return;
   }
   const answer = event.target.closest('[data-answer]');
@@ -829,6 +913,7 @@ modalContent.addEventListener('click', event => {
     else showQuestion(); return;
   }
   const action = event.target.closest('[data-action]')?.dataset.action;
+  if (action === 'export-timeline') { exportTimelineImage(); return; }
   if (action === 'close') { closeModal(); updateHUD(); flushNotice(); }
   if (action === 'close-log') { closeLog(); }
   if (action === 'log') { showLog(); }

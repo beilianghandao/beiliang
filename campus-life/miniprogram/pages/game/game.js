@@ -18,6 +18,44 @@ const CAUSE_EMPTY = { quest: '这一段还没有可选的任务。', hidden: '�
 const TIER_META = { bronze: { label: '铜', color: '#b08d57' }, silver: { label: '银', color: '#8d9bab' }, gold: { label: '金', color: '#c49a3f' }, hidden: { label: '秘', color: '#8a6bd1' } };
 const pad2 = value => String(value).padStart(2, '0');
 
+// 结局页那张四年时间轴海报的配色
+const TIMELINE_TONES = { start: '#5b9271', warm: '#c07a5a', cold: '#8f9bb0', chain: '#a67fb8', exam: '#5d7ea8', ending: '#c96a7a' };
+
+// 把四年轨迹画到 canvas 上（导出图片用）
+function drawTimelinePoster(ctx, entries, ending, characterName, width, height) {
+  const pad = 48;
+  const rowGap = 48;
+  const headerHeight = 236;
+  ctx.fillStyle = '#f7f3e9';
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#ddd4bf';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(pad + 9, headerHeight - 34); ctx.lineTo(pad + 9, height - pad + 10); ctx.stroke();
+
+  ctx.fillStyle = '#8a7a5c';
+  ctx.font = '600 21px "KaiTi", serif';
+  ctx.fillText('青梧大学 · 四年轨迹', pad, 62);
+  ctx.fillStyle = '#43564b';
+  ctx.font = '600 34px "KaiTi", serif';
+  ctx.fillText(ending.title || '', pad, 116);
+  ctx.fillStyle = '#9a896e';
+  ctx.font = '19px "KaiTi", serif';
+  ctx.fillText(`${characterName} · ${ending.tag || ''} · 四年平均成绩 ${ending.score || 0}`, pad, 156);
+  ctx.fillText(`种子码 ${ending.seedCode || ''} · 同一个码可以复现这一局`, pad, 190);
+
+  entries.forEach((item, index) => {
+    const y = headerHeight + index * rowGap;
+    ctx.fillStyle = TIMELINE_TONES[item.tone] || '#c9c2ae';
+    ctx.beginPath(); ctx.arc(pad + 9, y, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#43564b';
+    ctx.font = '600 21px "KaiTi", serif';
+    ctx.fillText(item.title, pad + 34, y + 7);
+    ctx.fillStyle = '#9a896e';
+    ctx.font = '17px "KaiTi", serif';
+    ctx.fillText(`${semesterLabel(item.semester)} · 第 ${item.week} 周 · ${item.detail || ''}`, pad + 34, y + 31);
+  });
+}
+
 Page({
   data: {
     modal: '', nearby: null, joyX: 0, joyY: 0, examReady: false, sceneProgress: [], logEntries: [], seedCode: '',
@@ -25,6 +63,8 @@ Page({
     causeFilter: 'all', cause: null,
     toastVisible: false, toastTitle: '', toastDetail: '',
     request: null, requestChoices: [], requestSpeaker: '', requestRole: '', requestAffinity: '', requestInitial: '',
+    questChoices: [],
+    timelineGroups: [],
     chain: null, chainChoices: [], chainInitial: '', eventChains: [], eventRequests: [], eventTriggers: [],
     replyTitle: '', replyKicker: '', replyAffinity: '', replyAffinityClass: '', replyConsequence: '',
     questText: '', questChoices: [], questRound: 1, questRounds: 1, questFinal: true, nextReply: false,
@@ -198,6 +238,12 @@ Page({
   },
   effectHint(effects) {
     return Object.keys(effects || {}).map(key => `${this.statLabel(key)} ${this.arrowOf(effects[key])}`).join(' · ');
+  },
+
+  // 这个选项能拿到多少好感（提示用，和引擎同一套算法）
+  affinityHint(sceneId, questIndex, choiceIndex) {
+    const gain = this.core.affinityPreview(sceneId, questIndex, choiceIndex);
+    return gain ? ` · 好感 +${gain}` : '';
   },
 
   showToast(title, detail) {
@@ -453,7 +499,10 @@ Page({
     const round = rounds ? rounds[idx] : quest;
     return {
       questText: round.text || '',
-      questChoices: (round.choices || []).map(c => Object.assign({}, c, { hint: this.softHint(c.hint) })),
+      // 最后一轮才结算好感，所以只有这一轮才提示「好感 +N」
+      questChoices: (round.choices || []).map((c, i) => Object.assign({}, c, {
+        hint: this.softHint(c.hint) + (idx >= total - 1 ? this.affinityHint(this.sceneId, this.questIndex, i) : '')
+      })),
       questRound: idx + 1,
       questRounds: total,
       questFinal: idx >= total - 1
@@ -472,6 +521,7 @@ Page({
     const quest = this.core.questAt(this.sceneId, index);
     if (!quest) return;
     const key = `${this.sceneId}:${index}`;
+    const done = this.core.completed.includes(key);
     this.questIndex = index;
     this.dialogueRound = 0;
     this.setData(Object.assign({
@@ -524,11 +574,16 @@ Page({
     const chainNote = result.chained
       ? `埋下了一个后果：${CHAIN_EVENTS[result.chained.eventId] ? CHAIN_EVENTS[result.chained.eventId].title : result.chained.eventId} 会在 ${Math.max(1, result.chained.fireAt - this.core.absoluteWeek)} 周后找上来。`
       : '';
+    // 和这个人共处之后的关系变化，回复面板里直接说出来
+    const relation = result.relation;
     this.setData({
       modal: 'reply', reply: result.reply, effects,
       replyTitle: quest.title,
       replyKicker: result.hidden ? '隐藏事件 · 已收入因果' : '故事已收入图鉴',
-      replyConsequence: chainNote, replyAffinity: '', nextReply: false
+      replyConsequence: chainNote,
+      replyAffinity: relation ? `${relation.name} 好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}（当前 ${relation.total} · ${relation.tier.name}）` : '',
+      replyAffinityClass: relation ? (relation.delta >= 0 ? 'positive' : 'negative') : '',
+      nextReply: false
     });
   },
 
@@ -627,7 +682,9 @@ Page({
     this.drainAchievements();
     if (outcome && outcome.ending) {
       this.recordRun();
-      this.setData({ modal: 'ending', ending: outcome.ending, perfectExams: this.core.perfectExams });
+      // 老存档里可能没有关系数据，补一份空的在前面兜底
+      const ending = { relation: { total: 0, met: 0, close: 0, devoted: 0 }, timeline: [], ...outcome.ending };
+      this.setData({ modal: 'ending', ending, timelineGroups: this.timelineGroups(ending.timeline), perfectExams: this.core.perfectExams });
     } else if (outcome && outcome.semesterResult) {
       const scores = outcome.semesterResult.examScores || this.core.examScores;
       const semesterAchv = this.core.achievementLog.filter(entry => entry.semester === outcome.semesterResult.semester).map(entry => achievementById(entry.id)).filter(Boolean).map(item => ({ id: item.id, icon: item.icon, name: item.name, hidden: !!item.hidden, tierColor: item.hidden ? TIER_META.hidden.color : (TIER_META[item.tier] || TIER_META.bronze).color, tier: item.tier }));
@@ -644,6 +701,47 @@ Page({
     const unlocked = Save.legacyOptions(meta).filter(option => option.unlocked).length;
     this.setData({
       endingLegacy: `第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}`
+    });
+  },
+
+  // 四年时间轴：按学期分组
+  timelineGroups(timeline) {
+    const groups = [];
+    (timeline || []).forEach(item => {
+      const last = groups[groups.length - 1];
+      if (last && last.semester === item.semester) last.items.push(item);
+      else groups.push({ semester: item.semester, label: semesterLabel(item.semester), items: [item] });
+    });
+    return groups;
+  },
+
+  // 把四年轨迹导出成图片，存进相册
+  exportTimelineImage() {
+    const ending = this.data.ending;
+    if (!ending || !ending.timeline || !ending.timeline.length) return;
+    const entries = ending.timeline;
+    const width = 750;
+    const height = 236 + entries.length * 48 + 48;
+    wx.createSelectorQuery().in(this).select('#timeline-canvas').fields({ node: true, size: true }).exec(res => {
+      if (!res[0] || !res[0].node) { wx.showToast({ title: '导出失败，可截图分享', icon: 'none' }); return; }
+      const node = res[0].node;
+      const dpr = wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio;
+      node.width = width * dpr;
+      node.height = height * dpr;
+      const ctx = node.getContext('2d');
+      ctx.scale(dpr, dpr);
+      drawTimelinePoster(ctx, entries, ending, this.core.character.name, width, height);
+      wx.canvasToTempFilePath({
+        canvas: node,
+        success: result => {
+          wx.saveImageToPhotosAlbum({
+            filePath: result.tempFilePath,
+            success: () => wx.showToast({ title: '已保存到相册', icon: 'success' }),
+            fail: () => wx.showToast({ title: '没拿到相册权限，可截图分享', icon: 'none' })
+          });
+        },
+        fail: () => wx.showToast({ title: '导出失败，可截图分享', icon: 'none' })
+      });
     });
   },
 
