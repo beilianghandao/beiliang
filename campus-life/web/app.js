@@ -6,6 +6,7 @@ const Save = CampusRequire('save');
 const { CampusRenderer, drawSceneArt, preloadStandees } = CampusRequire('renderer');
 const { CampusWorld } = CampusRequire('world');
 const { ACHIEVEMENTS, achievementById, buildAchievementList } = CampusRequire('achievements');
+const { resolveEmotion } = CampusRequire('emotion');
 
 // event id -> 头像图片名（从 NPCS 反查）
 const eventAvatar = {};
@@ -491,6 +492,22 @@ function showQuest(index, keepRound) {
 function effectChips(applied) {
   return Object.entries(applied || {}).map(([key, value]) => `<span class="effect-item ${value >= 0 ? 'positive' : 'negative'}">${key === 'energy' ? '精力' : STAT_META[key].name} ${value >= 0 ? '+' : ''}${value}</span>`).join('');
 }
+
+/* NPC 的即时情绪气泡：赞同 / 迟疑 / 失望。
+   内容全部来自 miniprogram/data/emotion.js，与小程序端共用同一套判定与台词。 */
+function emotionBubble(emotion) {
+  if (!emotion) return '';
+  return `<div class="emotion-bubble emo-${emotion.key}">
+    <div class="emotion-face" style="color:${emotion.tone};border-color:${emotion.tone};background:${emotion.soft}">${emotion.icon}</div>
+    <div class="emotion-body">
+      <div class="emotion-head"><b class="emotion-name">${emotion.speaker}</b><span class="emotion-tag" style="background:${emotion.tone};color:#fffdf3">${emotion.label}</span></div>
+      <p class="emotion-line">「${emotion.line}」</p>
+      <p class="emotion-note">${emotion.note}</p>
+      <div class="emotion-reason">情绪来源 · ${emotion.reason}</div>
+    </div>
+    <i class="emotion-tail"></i>
+  </div>`;
+}
 function effectHint(effects) {
   return Object.keys(effects || {}).map(key => `${statLabel(key)} ${arrowOf(effects[key])}`).join(' · ');
 }
@@ -868,7 +885,8 @@ modalContent.addEventListener('click', event => {
     updateHUD(); saveRunSilently(true);
     const npc = NPCS.find(n => n.id === outcome.npc);
     const scene = EVENTS[npc.event];
-    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${outcome.accepted ? '你答应了下来' : '你拒绝了'}</div><h2 class="reply-title">${activeRequest.title}</h2><p class="reply-text">${outcome.reply}</p><div class="effect-list">${effectChips(outcome.applied)}<span class="effect-item ${outcome.affinity >= 0 ? 'positive' : 'negative'}">${npc.name} 好感 ${outcome.affinity >= 0 ? '+' : ''}${outcome.affinity}（当前 ${outcome.total} · ${outcome.tier.name}）</span></div><button class="primary-button" data-action="continue">继续校园生活 →</button></article>`, 'scene');
+    const requestEmotion = resolveEmotion(activeRequest.choices[Number(requestChoice.dataset.requestChoice)], { speaker: npc.name, context: 'request', affinity: outcome.affinity });
+    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${outcome.accepted ? '你答应了下来' : '你拒绝了'}</div><h2 class="reply-title">${activeRequest.title}</h2>${emotionBubble(requestEmotion)}<p class="reply-text">${outcome.reply}</p><div class="effect-list">${effectChips(outcome.applied)}<span class="effect-item ${outcome.affinity >= 0 ? 'positive' : 'negative'}">${npc.name} 好感 ${outcome.affinity >= 0 ? '+' : ''}${outcome.affinity}（当前 ${outcome.total} · ${outcome.tier.name}）</span></div><button class="primary-button" data-action="continue">继续校园生活 →</button></article>`, 'scene');
     startArt($('#scene-full-art'), scene.art); return;
   }
   // —— 连锁事件 ——
@@ -881,7 +899,8 @@ modalContent.addEventListener('click', event => {
     if (!outcome) return;
     updateHUD(); saveRunSilently(true);
     const scene = EVENTS[outcome.event.scene];
-    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">一件小事滚成了另一件事</div><h2 class="reply-title">${outcome.event.title}</h2><p class="reply-text">${outcome.reply}</p><div class="effect-list">${effectChips(outcome.applied)}</div><button class="primary-button" data-action="continue">继续校园生活 →</button></article>`, 'scene');
+    const chainEmotion = resolveEmotion(activeChain.choices[Number(chainChoice.dataset.chainChoice)], { speaker: activeChain.speaker, context: 'chain' });
+    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">一件小事滚成了另一件事</div><h2 class="reply-title">${outcome.event.title}</h2>${emotionBubble(chainEmotion)}<p class="reply-text">${outcome.reply}</p><div class="effect-list">${effectChips(outcome.applied)}</div><button class="primary-button" data-action="continue">继续校园生活 →</button></article>`, 'scene');
     startArt($('#scene-full-art'), scene.art); return;
   }
   const choice = event.target.closest('[data-choice]');
@@ -894,7 +913,9 @@ modalContent.addEventListener('click', event => {
       if (!step) return;
       updateHUD(); saveRunSilently(true); drainAchievements();
       const stepScene = EVENTS[sceneId];
-      openModal('reply', `${artCanvas(stepScene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">第 ${step.roundIndex + 1} / ${step.roundsLength} 轮问答已完成</div><h2 class="reply-title">${curQuest.title}</h2><p class="reply-text">${step.reply || '你把这一步想清楚了。'}</p><div class="effect-list">${effectChips(step.applied)}</div><button class="primary-button" data-action="next-round">继续第 ${step.roundIndex + 2} 轮问答 →</button>${logLink}</article>`, 'scene');
+      const stepRound = curRounds[dialogueRound] || {};
+      const stepEmotion = resolveEmotion((stepRound.choices || [])[Number(choice.dataset.choice)], { speaker: stepScene.speaker, context: 'dialogue' });
+      openModal('reply', `${artCanvas(stepScene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">第 ${step.roundIndex + 1} / ${step.roundsLength} 轮问答已完成</div><h2 class="reply-title">${curQuest.title}</h2>${emotionBubble(stepEmotion)}<p class="reply-text">${step.reply || '你把这一步想清楚了。'}</p><div class="effect-list">${effectChips(step.applied)}</div><button class="primary-button" data-action="next-round">继续第 ${step.roundIndex + 2} 轮问答 →</button>${logLink}</article>`, 'scene');
       startArt($('#scene-full-art'), stepScene.art);
       return;
     }
@@ -909,11 +930,12 @@ modalContent.addEventListener('click', event => {
     }
     const scene = EVENTS[sceneId];
     const quest = core.questAt(sceneId, questIndex) || { title: '' };
+    const questEmotion = resolveEmotion((quest.choices || [])[Number(choice.dataset.choice)], { speaker: scene.speaker, context: 'quest' });
     const kicker = result.hidden ? '隐藏事件 · 已收入因果' : '故事已收入图鉴';
     const chainNote = result.chained
       ? `<div class="reply-consequence">这个选择埋下了一个后果：${CHAIN_EVENTS[result.chained.eventId] ? CHAIN_EVENTS[result.chained.eventId].title : result.chained.eventId} 会在 ${Math.max(1, result.chained.fireAt - core.absoluteWeek)} 周后找上来。</div>`
       : '';
-    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${kicker}</div><h2 class="reply-title">${quest.title}</h2><p class="reply-text">${result.reply}</p><div class="effect-list">${effects}</div>${chainNote}<div class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</div><button class="primary-button" data-action="continue">继续校园生活 →</button>${logLink}</article>`, 'scene');
+    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${kicker}</div><h2 class="reply-title">${quest.title}</h2>${emotionBubble(questEmotion)}<p class="reply-text">${result.reply}</p><div class="effect-list">${effects}</div>${chainNote}<div class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</div><button class="primary-button" data-action="continue">继续校园生活 →</button>${logLink}</article>`, 'scene');
     startArt($('#scene-full-art'), scene.art); return;
   }
   const answer = event.target.closest('[data-answer]');

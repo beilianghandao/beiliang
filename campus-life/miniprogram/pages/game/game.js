@@ -1,4 +1,5 @@
 const { STAT_META, EVENTS, NPCS, REQUESTS, CHAIN_EVENTS, semesterLabel, statName } = require('../../data/content');
+const { resolveEmotion } = require('../../data/emotion');
 const { GameCore, EXAM_QUESTION_MS } = require('../../engine/core');
 const { buildChoiceLogView } = require('../../engine/choicelog');
 const Save = require('../../engine/save');
@@ -26,7 +27,7 @@ Page({
     toastVisible: false, toastTitle: '', toastDetail: '',
     request: null, requestChoices: [], requestSpeaker: '', requestRole: '', requestAffinity: '', requestInitial: '',
     chain: null, chainChoices: [], chainInitial: '', eventChains: [], eventRequests: [], eventTriggers: [],
-    replyTitle: '', replyKicker: '', replyAffinity: '', replyAffinityClass: '', replyConsequence: '',
+    replyTitle: '', replyKicker: '', replyAffinity: '', replyAffinityClass: '', replyConsequence: '', emotion: null,
     questText: '', questChoices: [], questRound: 1, questRounds: 1, questFinal: true, nextReply: false,
     endingLegacy: '',
     achvToasts: [], achvFlash: '', achvCountBump: false, achvCount: 0, achvTotal: ACHIEVEMENTS.length,
@@ -369,6 +370,8 @@ Page({
     const npc = NPCS.find(n => n.id === outcome.npc);
     this.setData({
       modal: 'reply', reply: outcome.reply,
+      // 答应还是拒绝，NPC 当场给一个情绪反应（只影响气泡，不影响结算）
+      emotion: resolveEmotion(this.activeRequest.choices[index], { speaker: npc.name, context: 'request', affinity: outcome.affinity }),
       replyTitle: this.activeRequest.title,
       replyKicker: outcome.accepted ? '你答应了下来' : '你拒绝了',
       effects: this.effectList(outcome.applied),
@@ -398,6 +401,7 @@ Page({
     this.syncData();
     this.setData({
       modal: 'reply', reply: outcome.reply,
+      emotion: resolveEmotion(this.activeChain.choices[index], { speaker: this.activeChain.speaker, context: 'chain' }),
       replyTitle: outcome.event.title,
       replyKicker: '一件小事滚成了另一件事',
       effects: this.effectList(outcome.applied),
@@ -545,11 +549,14 @@ Page({
       const step = this.core.applyDialogueChoice(this.sceneId, this.questIndex, this.dialogueRound, choiceIndex);
       if (!step) return;
       const stepEffects = Object.keys(step.applied).map(key => ({ key, name: statName(key), value: step.applied[key] }));
+      const stepRound = curRounds[this.dialogueRound] || {};
+      const stepScene = EVENTS[this.sceneId] || {};
       this.autosave(true);
       this.syncData();
       this.drainAchievements();
       this.setData({
         modal: 'reply', reply: step.reply || '你把这一步想清楚了。', effects: stepEffects,
+        emotion: resolveEmotion((stepRound.choices || [])[choiceIndex], { speaker: stepScene.speaker, context: 'dialogue' }),
         replyTitle: curQuest.title,
         replyKicker: `第 ${step.roundIndex + 1} / ${step.roundsLength} 轮问答已完成`,
         replyConsequence: '', replyAffinity: '', nextReply: true
@@ -573,11 +580,13 @@ Page({
       this.pendingNotice = { title: '事情找上门了', detail: names };
     }
     const quest = this.core.questAt(this.sceneId, this.questIndex) || { title: '' };
+    const finalScene = EVENTS[this.sceneId] || {};
     const chainNote = result.chained
       ? `埋下了一个后果：${CHAIN_EVENTS[result.chained.eventId] ? CHAIN_EVENTS[result.chained.eventId].title : result.chained.eventId} 会在 ${Math.max(1, result.chained.fireAt - this.core.absoluteWeek)} 周后找上来。`
       : '';
     this.setData({
       modal: 'reply', reply: result.reply, effects,
+      emotion: resolveEmotion((quest.choices || [])[choiceIndex], { speaker: finalScene.speaker, context: 'quest' }),
       replyTitle: quest.title,
       replyKicker: result.hidden ? '隐藏事件 · 已收入因果' : '故事已收入图鉴',
       replyConsequence: chainNote, replyAffinity: '', nextReply: false

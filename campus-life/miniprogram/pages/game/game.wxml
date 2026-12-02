@@ -142,7 +142,19 @@
       <button class="secondary-button" bindtap="closeModal">知道了</button>
     </view>
 
-    <view wx:if="{{modal === 'reply'}}" class="reply-panel"><view class="reply-spark">✦</view><view class="reply-kicker">{{replyKicker}}</view><view class="reply-title">{{replyTitle}}</view><view class="reply-text">{{reply}}</view><view class="effect-list"><view wx:for="{{effects}}" wx:key="key" class="effect-item {{item.value >= 0 ? 'positive' : 'negative'}}">{{item.name}} {{item.value >= 0 ? '+' : ''}}{{item.value}}</view><text wx:if="{{replyAffinity}}" class="effect-item {{replyAffinityClass}}">{{replyAffinity}}</text></view><text wx:if="{{replyAffinity}}" class="effect-item {{replyAffinityClass}}">{{replyAffinity}}</text><view wx:if="{{replyConsequence}}" class="reply-consequence">{{replyConsequence}}</view><view class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</view><button wx:if="{{nextReply}}" class="primary-button" bindtap="nextRound">继续第 {{questRound + 1}} 轮问答 →</button><button wx:else class="primary-button" bindtap="closeReply">继续校园生活 →</button><view class="panel-link" bindtap="openLog">查看选择日志 ›</view></view>
+    <view wx:if="{{modal === 'reply'}}" class="reply-panel"><view class="reply-spark">✦</view><view class="reply-kicker">{{replyKicker}}</view><view class="reply-title">{{replyTitle}}</view>
+      <!-- NPC 的即时情绪：只由这一选项的效果生成，赞同 / 迟疑 / 失望三选一 -->
+      <view wx:if="{{emotion}}" class="emotion-bubble emo-{{emotion.key}}">
+        <view class="emotion-face" style="color:{{emotion.tone}};border-color:{{emotion.tone}};background:{{emotion.soft}}">{{emotion.icon}}</view>
+        <view class="emotion-body">
+          <view class="emotion-head"><text class="emotion-name">{{emotion.speaker}}</text><text class="emotion-tag" style="background:{{emotion.tone}};color:#fffdf3">{{emotion.label}}</text></view>
+          <view class="emotion-line">「{{emotion.line}}」</view>
+          <view class="emotion-note">{{emotion.note}}</view>
+          <view class="emotion-reason">情绪来源 · {{emotion.reason}}</view>
+        </view>
+        <view class="emotion-tail"></view>
+      </view>
+      <view class="reply-text">{{reply}}</view><view class="effect-list"><view wx:for="{{effects}}" wx:key="key" class="effect-item {{item.value >= 0 ? 'positive' : 'negative'}}">{{item.name}} {{item.value >= 0 ? '+' : ''}}{{item.value}}</view><text wx:if="{{replyAffinity}}" class="effect-item {{replyAffinityClass}}">{{replyAffinity}}</text></view><text wx:if="{{replyAffinity}}" class="effect-item {{replyAffinityClass}}">{{replyAffinity}}</text><view wx:if="{{replyConsequence}}" class="reply-consequence">{{replyConsequence}}</view><view class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</view><button wx:if="{{nextReply}}" class="primary-button" bindtap="nextRound">继续第 {{questRound + 1}} 轮问答 →</button><button wx:else class="primary-button" bindtap="closeReply">继续校园生活 →</button><view class="panel-link" bindtap="openLog">查看选择日志 ›</view></view>
 
     <view wx:if="{{modal === 'cause'}}" class="small-panel cause-panel">
       <view class="panel-close" bindtap="closeModal">×</view>

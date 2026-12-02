@@ -302,3 +302,23 @@
 .status-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12rpx; margin-top: 10rpx; }
 .status-foot .achv-count { color: #8a7b52; font-size: 19rpx; letter-spacing: 1rpx; margin-top: 0; }
 .save-chip { flex: 0 0 auto; padding: 8rpx 18rpx; border-radius: 12rpx; border: 1rpx solid #b9b39f; background: rgba(255,253,244,.8); color: #6f7b6c; font-size: 19rpx; line-height: 1.2; }
+
+/* ===== NPC 即时情绪气泡：赞同 / 迟疑 / 失望 =====
+   结构与网页版 web/styles.css 的 .emotion-bubble 一一对应，
+   改配色时两边一起改，保证双端看起来是同一种表情。 */
+.emotion-bubble { position: relative; display: flex; align-items: flex-start; gap: 16rpx; margin: 18rpx 0 22rpx; padding: 20rpx 22rpx 18rpx; border: 1rpx solid #e6dfcf; border-radius: 20rpx; background: #fbf7ec; text-align: left; }
+.emotion-bubble.emo-approve { border-color: #cfdcc4; background: #f1f6ec; }
+.emotion-bubble.emo-hesitate { border-color: #e6d8ba; background: #fbf3e3; }
+.emotion-bubble.emo-disappoint { border-color: #e6cdc1; background: #faf0ea; }
+.emotion-face { flex: 0 0 auto; width: 56rpx; height: 56rpx; border: 2rpx solid; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 36rpx/1 "KaiTi", serif; font-weight: 700; }
+.emotion-body { flex: 1; min-width: 0; }
+.emotion-head { display: flex; align-items: center; gap: 12rpx; }
+.emotion-name { font-size: 21rpx; color: #4a5b50; letter-spacing: 1rpx; }
+.emotion-tag { padding: 5rpx 14rpx; border-radius: 14rpx; color: #fffdf3; font-size: 18rpx; font-weight: 600; letter-spacing: 3rpx; line-height: 1.4; }
+.emotion-line { margin: 10rpx 0 6rpx; font: 25rpx/1.7 "KaiTi", serif; color: #3f5449; letter-spacing: 0; }
+.emotion-note { font-size: 18rpx; line-height: 1.6; color: #8d9187; }
+.emotion-reason { margin-top: 10rpx; font-size: 16rpx; color: #a49a86; letter-spacing: .5rpx; }
+.emotion-tail { position: absolute; left: 42rpx; bottom: -9rpx; width: 16rpx; height: 16rpx; border-right: 1rpx solid #e6dfcf; border-bottom: 1rpx solid #e6dfcf; transform: rotate(45deg); }
+.emo-approve .emotion-tail { background: #f1f6ec; border-color: #cfdcc4; }
+.emo-hesitate .emotion-tail { background: #fbf3e3; border-color: #e6d8ba; }
+.emo-disappoint .emotion-tail { background: #faf0ea; border-color: #e6cdc1; }

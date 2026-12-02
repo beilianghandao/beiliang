@@ -6,6 +6,7 @@ const modules = {
   content: 'miniprogram/data/content.js',
   expansion: 'miniprogram/data/expansion.js',
   achievements: 'miniprogram/data/achievements.js',
+  emotion: 'miniprogram/data/emotion.js',
   core: 'miniprogram/engine/core.js',
   choicelog: 'miniprogram/engine/choicelog.js',
   random: 'miniprogram/engine/random.js',
@@ -19,6 +20,7 @@ Object.entries(modules).forEach(([id, file]) => {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
     .replace(/require\(['"]\.\.\/data\/content['"]\)/g, "require('content')")
     .replace(/require\(['"]\.\.\/data\/achievements['"]\)/g, "require('achievements')")
+    .replace(/require\(['"]\.\.\/data\/emotion['"]\)/g, "require('emotion')")
     .replace(/require\(['"]\.\/random['"]\)/g, "require('random')")
     .replace(/require\(['"]\.\/expansion['"]\)/g, "require('expansion')");
   output += `modules['${id}'] = function(module, exports, require) {\n${source}\n};\n`;

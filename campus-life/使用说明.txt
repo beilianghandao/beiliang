@@ -16,7 +16,7 @@ macOS / Linux：终端进入本目录，执行  sh 启动游戏.sh
 web/              网页版，双击启动脚本跑的就是它
 miniprogram/      微信小程序版，用微信开发者工具导入这个目录
 scripts/          构建（build-web.js）、本地服务（serve.js）、语法检查
-tests/            13 项玩法回归测试，npm test
+tests/            玩法回归 + 18 项情绪边界测试，npm test
 tools/            matte.py 抠图、color-match.py 调色（改素材时才用）
 generated-assets/ AI 生成的原始立绘与走路帧（素材源，游戏运行不读取）
 角色建模说明.md    立绘规范、走路帧怎么做、踩过的坑
