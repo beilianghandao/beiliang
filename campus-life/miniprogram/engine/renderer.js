@@ -89,15 +89,22 @@ function isPreMatted(img) {
   const ih = img.naturalHeight || img.height;
   if (!iw || !ih) return false;
   if (typeof document === 'undefined' || !document.createElement) return false;
-  const cv = document.createElement('canvas');
-  cv.width = 8; cv.height = 8;
-  const g = cv.getContext('2d');
-  if (!g) return false;
-  g.drawImage(img, 0, 0, 8, 8);
-  const d = g.getImageData(0, 0, 8, 8).data;
-  let clear = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i] < 12) clear++;
-  return clear >= 48;                 // 64 个采样点里大半透明，就当已抠好
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 8; cv.height = 8;
+    const g = cv.getContext('2d');
+    if (!g) return false;
+    g.drawImage(img, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data;
+    let clear = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 12) clear++;
+    return clear >= 48;               // 64 个采样点里大半透明，就当已抠好
+  } catch (error) {
+    // 双击 index.html（file:// 协议）时，浏览器会把同目录图片判成跨域污染，
+    // getImageData 抛 SecurityError。素材本身已是抠好的透明 PNG，
+    // 读不到像素就按「已抠图」处理，否则会退回逐笔绘制的简笔小人。
+    return true;
+  }
 }
 
 function matteStandee(img) {
@@ -113,8 +120,14 @@ function matteStandee(img) {
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   if (!g) return null;
-  g.drawImage(img, 0, 0, W, H);
-  const data = g.getImageData(0, 0, W, H);
+  let data;
+  try {
+    g.drawImage(img, 0, 0, W, H);
+    data = g.getImageData(0, 0, W, H);
+  } catch (error) {
+    // 同上：file:// 下读不到像素，交给调用方用原图兜底
+    return null;
+  }
   const px = data.data;
   const seen = new Uint8Array(W * H);
   const stack = [];
