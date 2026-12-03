@@ -90,6 +90,7 @@ $('#character-grid').addEventListener('click', event => {
   characterCards();
 });
 $('#start-button').addEventListener('click', startGame);
+$('#resume-button').addEventListener('click', resumeGame);
 
 // 种子码：默认给一局新的，也可以换成别人的种子码复现同一局
 function syncSeedCode() {
@@ -158,10 +159,27 @@ function startGame() {
     return;
   }
   if (!result.blank) { seedCode = result.code; syncSeedCode(); }
-  // 先把所有角色的场景立绘丢进加载队列，避免进游戏后小人先是用线条画、再突然变成立绘
-  preloadStandees(CHARACTERS.map(c => c.id).concat(NPCS.map(n => n.id)));
   runRecorded = false;
   core = new GameCore(selected, { seedCode, playthrough: (meta.playthroughs || 0) + 1, legacyId: legacyPick || null });
+  enterGame();
+}
+
+// 接着上一次那一局继续玩：角色与种子码都按存档里的来
+function resumeGame() {
+  const saved = Save.readProgress();
+  if (!saved) return;
+  const character = CHARACTERS.find(c => c.id === saved.characterId) || CHARACTERS[0];
+  selected = character.id;
+  seedCode = saved.seedCode;
+  runRecorded = false;
+  core = GameCore.restore(saved);
+  enterGame();
+}
+
+// 进校园：把界面切到游戏页，把画布与渲染器架起来
+function enterGame() {
+  // 先把所有角色的场景立绘丢进加载队列，避免进游戏后小人先是用线条画、再突然变成立绘
+  preloadStandees(CHARACTERS.map(c => c.id).concat(NPCS.map(n => n.id)));
   world = new CampusWorld();
   selectScreen.classList.add('hidden'); gameScreen.classList.remove('hidden');
   canvas = $('#campus'); ctx = canvas.getContext('2d');
@@ -169,6 +187,25 @@ function startGame() {
   resizeCanvas(); updateHUD(); closeModal();
   if (core.legacy) toast(`第 ${core.playthrough} 周目 · 继承了「${core.legacy.name}」`, core.legacy.effectText);
   lastTime = performance.now(); requestAnimationFrame(loop);
+  persistProgress();
+}
+
+// 这一局的进度存下来：关掉页面再回来还能接着玩
+function persistProgress() {
+  if (!core) return;
+  Save.writeProgress(core.serialize());
+}
+
+// 选角页：把「继续上一次」这一条显示出来
+function renderResume() {
+  const box = $('#resume-row');
+  if (!box) return;
+  const summary = Save.progressSummary(Save.readProgress());
+  if (!summary) { box.classList.add('hidden'); return; }
+  const character = CHARACTERS.find(c => c.id === summary.characterId) || CHARACTERS[0];
+  const label = $('#resume-label');
+  if (label) label.textContent = `继续「${character.name}」的那一局 · ${semesterLabel(summary.semester)} 第 ${summary.week} 周 · 种子码 ${summary.seedCode}`;
+  box.classList.remove('hidden');
 }
 
 // 一局走完就把成绩并进存档：下一周目的继承列表靠它来决定哪些能选
@@ -176,6 +213,8 @@ function recordRunOnce() {
   if (runRecorded) return;
   runRecorded = true;
   meta = Save.recordRun(core);
+  // 这一局已经走完了，局内进度就没用了：清掉，免得选角页还提示「继续上一次」
+  Save.clearProgress();
   legacyPick = Save.defaultLegacy(meta);
 }
 
@@ -255,6 +294,8 @@ function updateHUD() {
   // 成就计数
   const achvCount = $('#achv-count');
   if (achvCount) achvCount.textContent = `已解锁成就 ${core.achievements.length} / ${ACHIEVEMENTS.length}`;
+  // 界面刷新过一次，这一局的进度也就跟着落一次盘
+  persistProgress();
 }
 
 /* 交互只留一条路：走近之后点提示卡片（和「最新版游戏」分支一致，没有右下角圆按钮）。
@@ -922,7 +963,7 @@ modalContent.addEventListener('click', event => {
   if (action === 'start-exam') { core.startExam(Date.now()); showQuestion(); }
   if (action === 'achv') showAchievements();
   if (action === 'cause') { showCause(); }
-  if (action === 'restart') location.reload();
+  if (action === 'restart') { Save.clearProgress(); location.reload(); }
 });
 
 window.addEventListener('keydown', event => {
@@ -959,3 +1000,4 @@ joystick.addEventListener('pointerup', endJoystick); joystick.addEventListener('
 characterCards();
 syncSeedCode();
 renderLegacy();
+renderResume();

@@ -207,6 +207,20 @@ test('拒绝分支同样结算效果并扣好感度', () => {
   assert.strictEqual(outcome.accepted, false);
 });
 
+test('拒绝分支的负面属性真的降下去，不会被抹成 +1', () => {
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('library', 0, 0);
+  const request = game.pendingRequests()[0];
+  const def = REQUESTS.find(item => item.id === request.id);
+  const choice = def.choices[REQ_REFUSE];
+  const negativeKey = Object.keys(choice.effects).find(key => choice.effects[key] < 0 && key !== 'energy');
+  assert.ok(negativeKey, '这条拒绝分支应该有负向属性');
+  const before = game.stats[negativeKey];
+  const outcome = game.resolveRequest(request.id, REQ_REFUSE);
+  assert.ok(outcome.applied[negativeKey] < 0, `${negativeKey} 应该下降，实际结算成 ${outcome.applied[negativeKey]}`);
+  assert.strictEqual(game.stats[negativeKey], before + outcome.applied[negativeKey]);
+});
+
 test('答应与拒绝的日志写清楚加了多少', () => {
   const game = new GameCore('lin', { seedCode: SEED });
   game.applyChoice('library', 0, 0);
@@ -498,18 +512,8 @@ test('属性党依然能拿到原来的四种结局', () => {
 });
 
 // ============ 已知缺陷（修好了会提示转正） ============
-
-knownIssue('ISSUE-B', '拒绝分支的负面属性应该下降，实际结算成了 +1', () => {
-  const game = new GameCore('lin', { seedCode: SEED });
-  game.applyChoice('library', 0, 0);
-  const request = game.pendingRequests()[0];
-  const def = REQUESTS.find(item => item.id === request.id);
-  const choice = def.choices[REQ_REFUSE];
-  const negativeKey = Object.keys(choice.effects).find(key => choice.effects[key] < 0 && key !== 'energy');
-  assert.ok(negativeKey, '这条拒绝分支应该有负向属性');
-  const outcome = game.resolveRequest(request.id, REQ_REFUSE);
-  assert.ok(outcome.applied[negativeKey] < 0, `${negativeKey} 应该下降，实际结算成 ${outcome.applied[negativeKey]}`);
-});
+// ISSUE-B 已修复：拒绝分支的负面属性现在会真的降下去，
+// 用例已挪回上面的正式断言。
 
 // ============ 汇总 ============
 

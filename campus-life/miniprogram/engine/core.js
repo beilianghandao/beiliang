@@ -441,7 +441,10 @@ class GameCore {
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
-      if (key !== 'energy') value = Math.max(1, Math.round(value * factor));
+      // 正收益至少给 1（重温衰减后别变成 0，白点一次）；
+      // 负数照扣——拒绝一个请求的代价不能被抹成 +1
+      if (key !== 'energy' && value > 0) value = Math.max(1, Math.round(value * factor));
+      else if (key !== 'energy') value = Math.round(value * factor);
       if (key === 'knowledge' && this.character.id === 'chen' && value > 0 && sceneId && ['library', 'classroom', 'lab'].includes(sceneId)) value += 2;
       if (key === 'social' && this.character.id === 'lin' && value > 0) value += 1;
       // 关系维护到位时，和这个人有关的行动收益更高
@@ -689,9 +692,12 @@ class GameCore {
 
   startExam(now = 0) {
     if (!this.examReady) return null;
-    this.currentExam = pickExamQuestions(this.rng);
-    this.examAnswers = [];
-    this.examTimeouts = 0;
+    // 存档里带着这一套题就接着考，别重新抽一套
+    if (!this.currentExam) {
+      this.currentExam = pickExamQuestions(this.rng);
+      this.examAnswers = [];
+      this.examTimeouts = 0;
+    }
     this.examStartEnergy = this.energy;
     this.resetExamTimer(now);
     return this.currentExam;
@@ -773,19 +779,30 @@ class GameCore {
     return ENDINGS.find(e => e.id === best);
   }
 
+  // 存档是一份快照：返回的都是副本，调用方改动返回值不会污染当前这一局
   serialize() {
     return {
-      characterId: this.character.id, stats: this.stats, energy: this.energy,
-      semester: this.semester, week: this.week, completed: this.completed,
-      visited: this.visited, examScores: this.examScores, log: this.log.slice(0, 40),
-      affinity: this.affinity, requests: this.requests, resolvedRequests: this.resolvedRequests,
-      triggers: this.triggers, pendingChains: this.pendingChains, absoluteWeek: this.absoluteWeek,
-      choiceLog: this.choiceLog.slice(-120), choiceSeq: this.choiceSeq,
-      seedCode: this.seedCode, rngState: this.rng.getState(),
-      timeline: this.timeline.slice(),
+      characterId: this.character.id, stats: { ...this.stats }, energy: this.energy,
+      semester: this.semester, week: this.week, completed: this.completed.slice(),
+      visited: { ...this.visited }, examScores: this.examScores.slice(), log: this.log.slice(0, 40),
+      affinity: { ...this.affinity },
+      requests: this.requests.map(item => ({ ...item })),
+      resolvedRequests: this.resolvedRequests.slice(),
+      triggers: this.triggers.map(item => ({ ...item })),
+      pendingChains: this.pendingChains.slice(),
+      absoluteWeek: this.absoluteWeek,
+      choiceLog: this.choiceLog.slice(-120).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } })),
+      choiceSeq: this.choiceSeq,
+      seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
+      timeline: this.timeline.map(item => ({ ...item })),
+      // 考试进行到一半也要能接着考：这一套题和已答的题一起存
+      currentExam: this.currentExam ? this.currentExam.map(question => ({ ...question })) : null,
+      examAnswers: this.examAnswers.slice(),
+      examTimeouts: this.examTimeouts,
       playthrough: this.playthrough, legacyId: this.legacyId,
-      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared,
-      achievements: this.achievements.slice(), achievementLog: this.achievementLog.slice(),
+      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
+      achievements: this.achievements.slice(),
+      achievementLog: this.achievementLog.map(entry => ({ ...entry })),
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
@@ -797,14 +814,15 @@ class GameCore {
   // 所以还原之后继续玩，抽到的考题和结局都和存档时一模一样。
   static restore(state) {
     const core = new GameCore(state.characterId, state.seedCode);
-    core.stats = { ...state.stats };
-    core.energy = state.energy;
-    core.semester = state.semester;
-    core.week = state.week;
-    core.completed = state.completed.slice();
-    core.visited = { ...state.visited };
-    core.examScores = state.examScores.slice();
-    core.choiceLog = state.choiceLog.map(entry => ({ ...entry, effects: { ...entry.effects } }));
+    // 属性表缺项时按角色初始值回退，不能给出一张空表或半张表
+    core.stats = { ...core.stats, ...(state.stats || {}) };
+    core.energy = state.energy !== undefined ? state.energy : core.energy;
+    core.semester = state.semester !== undefined ? state.semester : core.semester;
+    core.week = state.week !== undefined ? state.week : core.week;
+    core.completed = (state.completed || []).slice();
+    core.visited = { ...(state.visited || {}) };
+    core.examScores = (state.examScores || []).slice();
+    core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
     core.log = (state.log || []).slice();
     core.affinity = { ...(state.affinity || {}) };
@@ -825,6 +843,10 @@ class GameCore {
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
     core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    // 考试进行到一半的存档：这一套题和已答的题一起带回来，接着考
+    core.currentExam = state.currentExam ? state.currentExam.map(question => ({ ...question })) : null;
+    core.examAnswers = (state.examAnswers || []).slice();
+    core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
     if (state.achievements !== undefined) core.achievements = state.achievements.slice();
     if (state.achievementLog !== undefined) core.achievementLog = state.achievementLog.map(item => ({ ...item }));

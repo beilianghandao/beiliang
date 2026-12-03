@@ -77,15 +77,22 @@ Page({
   onLoad() {
     const app = getApp();
     try {
-      this.core = new GameCore(app.globalData.characterId, {
-        seedCode: app.globalData.seedCode,
-        playthrough: app.globalData.playthrough || 1,
-        legacyId: app.globalData.legacyId || null
-      });
+      // 选了「继续上一次」就把存档读回来，接着原来那一局玩
+      const saved = app.globalData.resume ? Save.readProgress() : null;
+      if (saved && saved.seedCode === app.globalData.seedCode) {
+        this.core = GameCore.restore(saved);
+        this.resumed = true;
+      } else {
+        this.core = new GameCore(app.globalData.characterId, {
+          seedCode: app.globalData.seedCode,
+          playthrough: app.globalData.playthrough || 1,
+          legacyId: app.globalData.legacyId || null
+        });
+      }
     } catch (error) {
-      // 种子码不合法：说清楚原因并退回选角页，不让页面白屏
+      // 种子码不合法或存档坏了：说清楚原因并退回选角页，不让页面白屏
       this.broken = true;
-      wx.showModal({ title: '种子码不合法', content: error.message, showCancel: false, success: () => wx.navigateBack({ delta: 1 }) });
+      wx.showModal({ title: '这一局开不起来', content: error.message, showCancel: false, success: () => wx.navigateBack({ delta: 1 }) });
       return;
     }
     this.world = new CampusWorld();
@@ -97,6 +104,9 @@ Page({
     });
     if (this.core.legacy) {
       setTimeout(() => this.showToast(`第 ${this.core.playthrough} 周目 · 继承了「${this.core.legacy.name}」`, this.core.legacy.effectText), 600);
+    }
+    if (this.resumed) {
+      setTimeout(() => this.showToast('接着上次那一局', `种子码 ${this.core.seedCode} · ${this.core.semesterName} 第 ${this.core.week} 周`), 600);
     }
   },
 
@@ -358,7 +368,7 @@ Page({
     const outcome = this.core.resolveRequest(this.activeRequest.id, index);
     if (!outcome) return;
     this.world.dismissNpc(outcome.npc);
-    wx.setStorageSync('campus-progress', this.core.serialize());
+    Save.writeProgress(this.core.serialize());
     this.syncData();
     const npc = NPCS.find(n => n.id === outcome.npc);
     this.setData({
@@ -388,7 +398,7 @@ Page({
     if (!this.activeChain) return;
     const outcome = this.core.resolveChain(this.activeChain.id, index);
     if (!outcome) return;
-    wx.setStorageSync('campus-progress', this.core.serialize());
+    Save.writeProgress(this.core.serialize());
     this.syncData();
     this.setData({
       modal: 'reply', reply: outcome.reply,
@@ -543,7 +553,7 @@ Page({
       const step = this.core.applyDialogueChoice(this.sceneId, this.questIndex, this.dialogueRound, choiceIndex);
       if (!step) return;
       const stepEffects = Object.keys(step.applied).map(key => ({ key, name: statName(key), value: step.applied[key] }));
-      wx.setStorageSync('campus-progress', this.core.serialize());
+      Save.writeProgress(this.core.serialize());
       this.syncData();
       this.drainAchievements();
       this.setData({
@@ -557,7 +567,7 @@ Page({
     const result = this.core.applyChoice(this.sceneId, this.questIndex, choiceIndex);
     if (!result) return;
     const effects = Object.keys(result.applied).map(key => ({ key, name: statName(key), value: result.applied[key] }));
-    wx.setStorageSync('campus-progress', this.core.serialize());
+    Save.writeProgress(this.core.serialize());
     this.syncData();
     this.drainAchievements();
     // 有请求上门 / 有连锁事件发作，排队等这段回复关掉再提示
@@ -698,6 +708,8 @@ Page({
     if (this.runRecorded) return;
     this.runRecorded = true;
     const meta = Save.recordRun(this.core);
+    // 这一局已经走完了，局内进度就没用了：清掉，免得选角页还提示「继续上一次」
+    Save.clearProgress();
     const unlocked = Save.legacyOptions(meta).filter(option => option.unlocked).length;
     this.setData({
       endingLegacy: `第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}`
@@ -745,5 +757,5 @@ Page({
     });
   },
 
-  restart() { wx.setStorageSync('campus-progress', null); wx.navigateBack({ delta: 1 }); }
+  restart() { Save.clearProgress(); wx.navigateBack({ delta: 1 }); }
 });

@@ -8,6 +8,7 @@ const { EXAM_BANK, STAT_META, statName } = require('../miniprogram/data/content'
 const { GameCore, pickExamQuestions } = require('../miniprogram/engine/core');
 const { buildChoiceLogView } = require('../miniprogram/engine/choicelog');
 const { CODE_ALPHABET, decodeSeed, encodeSeed, createRng, randomSeedCode, resolveSeedInput, applySeedInput } = require('../miniprogram/engine/random');
+const Save = require('../miniprogram/engine/save');
 
 const SEED = 'K7M2QX';
 
@@ -240,17 +241,94 @@ test('还原后的存档仍能算出同一个毕业结局', () => {
   assert.strictEqual(restored.pickEnding(avg).id, game.ending.id);
 });
 
-test('已知边界：存档点在「考题已抽出」之后时，还原会重新抽一套题', () => {
-  // 存档只记了 rngState，没有记 currentExam；所以还原后 startExam 会接着往下抽，
-  // 抽到的就不是存档时那一套了。存档点必须落在开考前。
-  // 若引擎改成把 currentExam 一起存进存档，这条会失败并提醒更新断言。
+test('存档是快照：改动返回值不会污染当前这一局', () => {
+  const game = new GameCore('lin', SEED);
+  game.applyChoice('library', 0, 0);
+  const saved = game.serialize();
+  saved.stats.knowledge = 999;
+  saved.completed.push('fake:0');
+  saved.visited['fake:0'] = 1;
+  saved.affinity.npc1 = 999;
+  saved.choiceLog[0].effects.knowledge = 999;
+  saved.requests.push({ id: 'fake', npc: 'npc1', since: 1 });
+  saved.resolvedRequests.push('fake');
+  saved.triggers.push({ eventId: 'fake', fireAt: 9, origin: null });
+  saved.pendingChains.push('fake');
+  saved.examScores.push(999);
+  assert.notStrictEqual(game.stats.knowledge, 999);
+  assert.ok(!game.completed.includes('fake:0'));
+  assert.notStrictEqual(game.visited['fake:0'], 1);
+  assert.notStrictEqual(game.affinity.npc1, 999);
+  assert.notStrictEqual(game.choiceLog[0].effects.knowledge, 999);
+  assert.ok(!game.requests.some(item => item.id === 'fake'));
+  assert.ok(!game.resolvedRequests.includes('fake'));
+  assert.ok(!game.triggers.some(item => item.eventId === 'fake'));
+  assert.ok(!game.pendingChains.includes('fake'));
+  assert.ok(!game.examScores.includes(999));
+});
+
+test('缺字段的存档也能还原：少的字段按初始值回退', () => {
+  const game = new GameCore('lin', SEED);
+  const restored = GameCore.restore({ characterId: 'lin', seedCode: SEED });
+  assert.deepStrictEqual(restored.stats, game.stats, '缺属性表要回退到角色初始属性');
+  assert.deepStrictEqual(restored.completed, []);
+  assert.deepStrictEqual(restored.choiceLog, []);
+  assert.deepStrictEqual(restored.examScores, []);
+  assert.deepStrictEqual(restored.affinity, {});
+  assert.strictEqual(restored.semester, 1);
+  assert.strictEqual(restored.week, 1);
+
+  // 属性表只记了一项时，其余项也要有值，不能是 undefined
+  const partial = GameCore.restore({ characterId: 'lin', seedCode: SEED, stats: { knowledge: 10 } });
+  assert.strictEqual(partial.stats.knowledge, 10);
+  assert.strictEqual(partial.stats.fitness, game.stats.fitness, '没记的属性要回退到初始值');
+});
+
+test('存档点落在「考题已抽出」之后时，还原后接着考同一套题', () => {
+  // 存档把 currentExam 和已答的题一起存下来了：还原后接着考这套题，不会重新抽一套。
   const game = new GameCore('lin', SEED);
   while (!game.examReady) game.applyChoice('library', 0, 0);
-  const drawn = game.startExam().map(q => q.question);
+  const questions = game.startExam();
+  game.answerExam(questions[0].answer);
+  const drawn = questions.map(q => q.question);
+
   const restored = GameCore.restore(game.serialize());
-  while (!restored.examReady) restored.applyChoice('library', 0, 0);
-  const redrawn = restored.startExam().map(q => q.question);
-  assert.notDeepStrictEqual(redrawn, drawn);
+  assert.ok(restored.examReady, '还原后应该还在可开考的状态');
+  assert.deepStrictEqual(restored.startExam().map(q => q.question), drawn, '还原后考题必须还是这一套');
+  assert.deepStrictEqual(restored.examAnswers, [questions[0].answer], '已答的题也要一起带回来');
+});
+
+test('局内进度存档：写进去能读回来，清掉就没了', () => {
+  const data = {};
+  const store = {
+    get: key => (key in data ? data[key] : null),
+    set: (key, value) => { data[key] = value; },
+    remove: key => { delete data[key]; }
+  };
+  const game = new GameCore('lin', SEED);
+  game.applyChoice('library', 0, 0);
+  Save.writeProgress(game.serialize(), store);
+  const read = Save.readProgress(store);
+  assert.ok(read, '刚写进去的进度要能读回来');
+  assert.strictEqual(read.seedCode, SEED);
+  assert.strictEqual(read.characterId, 'lin');
+  assert.deepStrictEqual(
+    Save.progressSummary(read),
+    { characterId: 'lin', seedCode: SEED, semester: 1, week: 2 }
+  );
+  Save.clearProgress(store);
+  assert.strictEqual(Save.readProgress(store), null);
+  assert.strictEqual(Save.progressSummary(null), null);
+});
+
+test('存档已接线：界面层会把存档读回来接着玩', () => {
+  // 「继续上一局」要能用，界面层就必须真的调用还原入口并把进度写回去
+  ['miniprogram/pages/game/game.js', 'web/app.js'].forEach(file => {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.ok(/GameCore\.restore\(/.test(source), `${file} 应当调用 GameCore.restore 把存档读回来`);
+    assert.ok(/readProgress\(/.test(source), `${file} 应当读出局内进度`);
+    assert.ok(/writeProgress\(/.test(source), `${file} 应当把进度写回去`);
+  });
 });
 
 // ——————————————————————————— 选择日志 ———————————————————————————

@@ -1,4 +1,4 @@
-const { CHARACTERS } = require('../../data/content');
+const { CHARACTERS, semesterLabel } = require('../../data/content');
 const { randomSeedCode, resolveSeedInput, applySeedInput } = require('../../engine/random');
 const Save = require('../../engine/save');
 
@@ -7,7 +7,8 @@ Page({
     characters: CHARACTERS, selected: 'lin', current: CHARACTERS[0],
     seedCode: '', seedInput: '', seedHint: '',
     showLegacy: false, legacyOptions: [], legacyPick: 'none',
-    legacyNote: '', playthrough: 1
+    legacyNote: '', playthrough: 1,
+    resume: null
   },
   onLoad() {
     const saved = wx.getStorageSync('campus-character') || 'lin';
@@ -15,6 +16,16 @@ Page({
     const info = Save.summary(this.meta);
     const pick = Save.defaultLegacy(this.meta);
     const showLegacy = (this.meta.playthroughs || 0) > 0;
+    const resumeRaw = Save.progressSummary(Save.readProgress());
+    let resume = null;
+    if (resumeRaw) {
+      const characterName = (CHARACTERS.find(c => c.id === resumeRaw.characterId) || CHARACTERS[0]).name;
+      resume = {
+        ...resumeRaw,
+        characterName,
+        label: `继续「${characterName}」的那一局 · ${semesterLabel(resumeRaw.semester)} 第 ${resumeRaw.week} 周`
+      };
+    }
     this.setData({
       selected: saved,
       current: CHARACTERS.find(c => c.id === saved),
@@ -24,8 +35,19 @@ Page({
       playthrough: (this.meta.playthroughs || 0) + 1,
       legacyOptions: Save.legacyOptions(this.meta),
       legacyPick: showLegacy && pick ? pick : 'none',
-      legacyNote: `第 ${(this.meta.playthroughs || 0) + 1} 周目 · 上一局${info.lastEnding ? `「${info.lastEnding.title}」${info.lastEnding.score} 分` : '未走完'} · 隐藏事件 ${info.hiddenCleared.length} / ${info.hiddenTotal}`
+      legacyNote: `第 ${(this.meta.playthroughs || 0) + 1} 周目 · 上一局${info.lastEnding ? `「${info.lastEnding.title}」${info.lastEnding.score} 分` : '未走完'} · 隐藏事件 ${info.hiddenCleared.length} / ${info.hiddenTotal}`,
+      resume
     });
+  },
+  // 接着上次那一局继续玩：角色与种子码都按存档里的来
+  resumeGame() {
+    const resume = this.data.resume;
+    if (!resume) return;
+    const app = getApp();
+    app.globalData.characterId = resume.characterId;
+    app.globalData.seedCode = resume.seedCode;
+    app.globalData.resume = true;
+    wx.navigateTo({ url: '/pages/game/game' });
   },
   choose(event) {
     const id = event.currentTarget.dataset.id;
@@ -69,6 +91,7 @@ Page({
     app.globalData.seedCode = seedCode;
     app.globalData.playthrough = this.data.showLegacy ? this.data.playthrough : 1;
     app.globalData.legacyId = this.data.legacyPick === 'none' ? null : this.data.legacyPick;
+    app.globalData.resume = false;
     wx.navigateTo({ url: '/pages/game/game' });
   }
 });

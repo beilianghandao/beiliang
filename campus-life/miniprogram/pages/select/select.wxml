@@ -75,6 +75,11 @@
     <view class="legacy-tip">上一周目的东西只能带走一样。它会让某一项开局更强，也会让对应场景里藏着的隐藏事件显形。</view>
   </block>
 
+  <view wx:if="{{resume}}" class="resume-row">
+    <view class="resume-info"><text class="resume-title">还有一局没走完</text><text class="resume-desc">{{resume.label}} · 种子码 {{resume.seedCode}}</text></view>
+    <button class="resume-button" bindtap="resumeGame">继续</button>
+  </view>
+
   <button class="start-button" bindtap="start"><text>开启我的大学故事</text><text class="arrow">→</text></button>
   <view class="footer-note">不必成为标准答案，只需要成为你自己</view>
 </view>

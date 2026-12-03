@@ -77,3 +77,10 @@
 .legacy-effect { font-size: 21rpx; color: #a8823f; }
 .legacy-mark { position: absolute; right: 16rpx; top: 16rpx; width: 34rpx; height: 34rpx; border-radius: 50%; background: #6d8b74; color: #fff; font-size: 20rpx; text-align: center; line-height: 34rpx; }
 .legacy-tip { margin: 16rpx 0 26rpx; font-size: 20rpx; line-height: 1.6; color: #9a9f94; }
+
+/* ===== 继续上一局 ===== */
+.resume-row { margin: 0 0 24rpx; padding: 20rpx 22rpx; border: 1rpx solid #d9dfd2; border-radius: 18rpx; background: #f2f6ec; display: flex; align-items: center; }
+.resume-info { flex: 1; display: flex; flex-direction: column; gap: 7rpx; min-width: 0; }
+.resume-title { font-size: 25rpx; font-weight: 600; color: #42584b; }
+.resume-desc { font-size: 20rpx; line-height: 1.5; color: #8f948a; }
+.resume-button { flex: 0 0 auto; margin: 0 0 0 18rpx; height: 64rpx; padding: 0 30rpx; border-radius: 14rpx; background: #4f715e; color: #fffdf1; font-size: 24rpx; line-height: 64rpx; }

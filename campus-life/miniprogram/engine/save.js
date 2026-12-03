@@ -11,6 +11,7 @@
 const { LEGACY_OPTIONS, HIDDEN_EVENTS } = require('../data/content');
 
 const META_KEY = 'qingwu-meta-v1';
+const PROGRESS_KEY = 'qingwu-progress-v1';
 const STAT_KEYS = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
 const TOTAL_HIDDEN = Object.keys(HIDDEN_EVENTS).reduce((sum, scene) => sum + HIDDEN_EVENTS[scene].length, 0);
 
@@ -118,6 +119,48 @@ function clearMeta(store) {
   memoryStore = {};
 }
 
+// ——————————————————————————— 局内进度 ———————————————————————————
+
+/* 「这一局还没玩完」的存档（progress save）
+ *
+ * meta 存的是跨周目留下来的东西，这里存的是「当前这一局走到哪儿了」：
+ * 属性、好感、请求队列、延迟队列、考试进度都在里面。
+ * 关掉页面、换个设备再回来，还能接着玩同一局。
+ */
+
+/** 读出这一局的进度；没有存档或存档坏了都返回 null */
+function readProgress(store) {
+  let raw = null;
+  try { raw = backend(store).get(PROGRESS_KEY); } catch (error) { raw = null; }
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.seedCode !== 'string' || !raw.seedCode) return null;
+  return raw;
+}
+
+/** 把这一局的进度存下来 */
+function writeProgress(state, store) {
+  if (!state || typeof state !== 'object') return null;
+  try { backend(store).set(PROGRESS_KEY, state); } catch (error) { /* ignore */ }
+  return state;
+}
+
+/** 清掉这一局的进度（重新开始 / 毕业之后） */
+function clearProgress(store) {
+  try { backend(store).remove(PROGRESS_KEY); } catch (error) { /* ignore */ }
+}
+
+/** 给界面用：这份存档能不能接着玩，以及接着玩的是哪一局 */
+function progressSummary(state) {
+  const raw = state && typeof state === 'object' ? state : null;
+  if (!raw || typeof raw.seedCode !== 'string' || !raw.seedCode) return null;
+  return {
+    characterId: raw.characterId || null,
+    seedCode: raw.seedCode,
+    semester: raw.semester || 1,
+    week: raw.week || 1
+  };
+}
+
 // 一局走完（不论结局好坏）就把这一局的成绩并进存档
 function recordRun(core, store) {
   const meta = readMeta(store);
@@ -189,7 +232,8 @@ function summary(meta) {
 }
 
 module.exports = {
-  META_KEY, TOTAL_HIDDEN, STAT_KEYS,
+  META_KEY, PROGRESS_KEY, TOTAL_HIDDEN, STAT_KEYS,
   emptyMeta, normalize, readMeta, writeMeta, clearMeta, recordRun,
-  isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend
+  isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend,
+  readProgress, writeProgress, clearProgress, progressSummary
 };
