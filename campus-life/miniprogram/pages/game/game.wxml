@@ -19,6 +19,10 @@
     <view class="energy-track"><view style="width:{{energy}}%"></view></view>
     <view class="stats-row"><view wx:for="{{statsArray}}" wx:key="key" class="stat-chip"><text class="stat-icon" style="color:{{item.color}}">{{item.icon}}</text><text>{{item.name}}</text><text class="stat-number">{{item.value}}</text></view></view>
     <view wx:if="{{legacyInfo}}" class="legacy-chip">{{legacyInfo}}</view>
+    <view class="status-foot">
+      <text class="achv-count">已解锁成就 {{achvCount}} / {{achvTotal}}</text>
+      <view class="save-chip" bindtap="saveProgress">保存进度</view>
+    </view>
   </view>
 
   <!-- 成就解锁：屏幕光晕 + 全屏飘条（隐藏成就为虹光飘条） -->
@@ -32,7 +36,7 @@
   </view>
 
 
-  <view wx:if="{{nearby && !modal}}" class="location-toast" bindtap="interact"><text class="location-pin">⌖</text><view><text class="location-name">{{nearby.name}}</text><text class="location-tip">点击进入，查看可接任务</text></view></view>
+  <view wx:if="{{nearby && !modal}}" class="location-toast" bindtap="interact"><text class="location-pin">⌖</text><view><text class="location-name">{{nearby.name}}</text><text class="location-tip">{{nearby.type === 'npc' ? '点一下，和他聊两句' : '点击进入，查看可接任务'}}</text></view></view>
   <view wx:if="{{toastVisible}}" class="toast"><text class="toast-title">{{toastTitle}}</text><text wx:if="{{toastDetail}}" class="toast-detail">{{toastDetail}}</text></view>
 
   <view class="joystick" bindtouchstart="joyStart" bindtouchmove="joyMove" bindtouchend="joyEnd" bindtouchcancel="joyEnd"><view class="joy-ring"></view><view class="joy-arrows">⌃</view><view class="joy-knob" style="transform:translate({{joyX}}px,{{joyY}}px)"></view></view>
@@ -182,16 +186,16 @@
     </view>
 
     <view wx:if="{{modal === 'guide'}}" class="small-panel"><view class="panel-close" bindtap="closeModal">×</view><view class="panel-kicker">NEW STUDENT HANDBOOK</view><view class="panel-title">新生校园指南</view>
-      <view class="guide-item"><text>01</text><view><text class="guide-bold">四年八学期</text><text class="guide-para">8 个学期覆盖完整大学四年。每学期 4 周行动 + 1 次期末考；每个场景有 2 个可接任务。</text></view></view>
+      <view class="guide-item"><text>01</text><view><text class="guide-bold">四年八学期</text><text class="guide-para">8 个学期覆盖完整大学四年。每学期 4 周行动 + 1 次期末考；每个场景有 8 个可接任务。</text></view></view>
       <view class="guide-item"><text>02</text><view><text class="guide-bold">自由探索</text><text class="guide-para">拖动摇杆或点击地面寻路。走近建筑入口与 NPC 即可进入场景接任务。</text></view></view>
-      <view class="guide-item"><text>03</text><view><text class="guide-bold">做出选择</text><text class="guide-para">16 个任务各有多个选项。重复完成仍有收益，但属性成长会递减。</text></view></view>
+      <view class="guide-item"><text>03</text><view><text class="guide-bold">做出选择</text><text class="guide-para">64 个任务各有多个选项，每段任务 5 轮问答。重复完成仍有收益，但属性成长会递减。</text></view></view>
       <view class="guide-item"><text>04</text><view><text class="guide-bold">有人会来找你</text><text class="guide-para">同学会带着请求找上门，你可以答应或拒绝。好感度记录你每一次选择，也决定你们之后能走多近。</text></view></view>
       <view class="guide-item"><text>05</text><view><text class="guide-bold">关系要经营</text><text class="guide-para">和一个人一起做完事情，好感也会涨——帮了人的选项给得多，一个人待着给 0。熟悉之后，这个人的请求会来找你，行动收益也会更高。</text></view></view>
       <view class="guide-item"><text>06</text><view><text class="guide-bold">小决定会滚大</text><text class="guide-para">一次翘课会在几周后连锁引发点名、辅导员谈话、家长来电。右上角的 ✉ 提醒你还有什么事没处理。</text></view></view>
       <view class="guide-item"><text>07</text><view><text class="guide-bold">选择有因果</text><text class="guide-para">右上角的「因」随时可以翻：每一次选择、当场的影响，以及它几周后引发了什么，都按学期记在里面，不用事后回想。</text></view></view>
       <view class="guide-item"><text>08</text><view><text class="guide-bold">周目会累积</text><text class="guide-para">毕业之后可以带着一样东西重开：属性、道具、每周精力或一份好感。继承不同的东西，会让对应场景里藏着的隐藏事件显形。</text></view></view>
       <view class="guide-item"><text>09</text><view><text class="guide-bold">照顾自己</text><text class="guide-para">行动消耗精力，每周恢复 10 点（江野 +8）。期末后假期会大幅恢复。</text></view></view>
-      <view class="guide-item"><text>10</text><view><text class="guide-bold">迎接毕业</text><text class="guide-para">每学期期末考 5 道情境题 + 日常成长计分。大四下学期结束后，根据四年积累走向毕业结局——关系经营得够广，还会走向「众望所归」。</text></view></view>
+      <view class="guide-item"><text>10</text><view><text class="guide-bold">迎接毕业</text><text class="guide-para">每学期期末考 5 道情境题 + 日常成长计分。大四下学期结束后，根据四年积累走向 6 种毕业结局之一——关系经营得够广，还会走向「众望所归」。</text></view></view>
       <button class="secondary-button" bindtap="closeModal">我准备好了</button><button class="text-button" bindtap="restart">重新选择角色</button>
     </view>
 

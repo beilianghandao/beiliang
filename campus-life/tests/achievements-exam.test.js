@@ -1,7 +1,7 @@
 /* 专项测试：成就系统（achievements）与期末考倒计时（exam timer）
  *
  * 覆盖两条能力：
- *   1. 成就系统——48 项常规成就 + 8 项隐藏成就；判定为纯函数，
+ *   1. 成就系统——50 项成就（42 常规 + 8 隐藏）；判定为纯函数，
  *      解锁走 pending 队列，隐藏成就在图鉴里默认遮罩，元成就需要两轮判定。
  *   2. 期末考倒计时——单题 30 秒限时，超时按错处理（记 -1），
  *      切后台暂停 / 回前台恢复；时间由调用方注入，引擎自身确定性可复现。
@@ -20,8 +20,8 @@ function test(name, fn) {
 
 // ---- 成就声明完整性 ----
 
-test('成就总数 48 项，其中隐藏成就 8 项，且 id 无重复', () => {
-  assert.strictEqual(ACHIEVEMENTS.length, 48);
+test('成就总数 50 项，其中隐藏成就 8 项，且 id 无重复', () => {
+  assert.strictEqual(ACHIEVEMENTS.length, 50);
   assert.strictEqual(HIDDEN_ACHIEVEMENTS.length, 8);
   const ids = ACHIEVEMENTS.map(item => item.id);
   assert.strictEqual(new Set(ids).size, ids.length);
@@ -50,7 +50,7 @@ const SNAPSHOT_BASE = {
   stats: { knowledge: 0, fitness: 0, mood: 0, social: 0, practice: 0 },
   statKeys: ['knowledge', 'fitness', 'mood', 'social', 'practice'],
   energy: 82, energyLowReached: false,
-  completedCount: 0, totalStories: 64, visitedScenes: 0, totalScenes: 8,
+  completedCount: 0, totalStories: 64, reachableStories: 32, visitedScenes: 0, totalScenes: 8,
   sceneMaxCompleted: 0, sceneQuestTarget: 8, repeatedQuests: 0, maxVisited: 0,
   semestersFinished: 0, examScores: [], avgExamScore: 0, bestExamScore: 0,
   perfectExams: 0, calmExams: 0, perfectScoreExams: 0, minExamScore: 100, burnedExams: 0,
@@ -94,6 +94,65 @@ test('buildAchievementList 对已解锁的隐藏成就显形', () => {
   const item = list.find(i => i.id === 'secret-perfect');
   assert.ok(item && !item.masked, '已解锁隐藏成就应显形');
   assert.ok(item.name && item.name !== '？？？', '显形后应有真名');
+});
+
+// ---- 回归：故事成就门槛可达（issue #32） ----
+
+test('故事成就门槛全部不超过一周目上限 32 段', () => {
+  ['story-16', 'story-32', 'story-48', 'story-all'].forEach(id => {
+    const item = achievementById(id);
+    const [, target] = item.progress({ ...SNAPSHOT_BASE, completedCount: 0 });
+    assert.ok(target <= SNAPSHOT_BASE.reachableStories, `${id} 门槛 ${target} 超过可达上限 32`);
+  });
+});
+
+test('story-all 用 reachableStories 判定，集齐 32 段即可解锁', () => {
+  const full = { ...SNAPSHOT_BASE, completedCount: 32 };
+  assert.ok(achievementById('story-all').check(full), '集齐 32 段应解锁图鉴全收');
+  const short = { ...SNAPSHOT_BASE, completedCount: 31 };
+  assert.ok(!achievementById('story-all').check(short), '31 段尚未集齐，不应解锁');
+});
+
+test('完整通关一次（32 次选择全不同）后，所有故事收集成就均可解锁', () => {
+  const scenes = ['library', 'classroom', 'lab', 'canteen', 'dorm', 'gym', 'club', 'lake'];
+  const game = new GameCore('lin', { seedCode: SEED });
+  let si = 0, qi = 0;
+  for (let i = 0; i < 32; i++) {
+    game.applyChoice(scenes[si % scenes.length], qi % 8, 0);
+    si++;
+    if (si % 8 === 0) qi++;
+    if (game.examReady) {
+      const qs = game.startExam(0);
+      for (let k = 0; k < qs.length; k++) game.answerExam(qs[k].answer, k * 1000 + 1);
+      game.finishExam();
+    }
+  }
+  assert.strictEqual(game.completed.length, 32);
+  ['first-story', 'story-16', 'story-32', 'story-48', 'story-all'].forEach(id => {
+    assert.ok(game.achievements.includes(id), `${id} 应在通关后解锁`);
+  });
+});
+
+// ---- 回归：五种结局都有对应成就（issue #33） ----
+
+test('五种结局每种都有且仅有一个对应成就', () => {
+  const endings = ['scholar', 'leader', 'maker', 'sunshine', 'ordinary'];
+  const endingAchievements = ACHIEVEMENTS.filter(item => item.desc && item.desc.includes('结局毕业'));
+  assert.strictEqual(endingAchievements.length, 5, '应有 5 个结局成就');
+  endings.forEach(endingId => {
+    const snapshot = { ...SNAPSHOT_BASE, graduated: true, endingId };
+    const matched = evaluateAchievements(snapshot, []).filter(item => item.desc && item.desc.includes('结局毕业'));
+    assert.strictEqual(matched.length, 1, `${endingId} 应恰有 1 个成就解锁`);
+  });
+});
+
+test('leader 与 maker 结局分别解锁众人之光、造梦之手', () => {
+  const leaderSnap = { ...SNAPSHOT_BASE, graduated: true, endingId: 'leader' };
+  const leaderIds = evaluateAchievements(leaderSnap, []).map(item => item.id);
+  assert.ok(leaderIds.includes('crowd-light'), 'leader 应解锁 crowd-light');
+  const makerSnap = { ...SNAPSHOT_BASE, graduated: true, endingId: 'maker' };
+  const makerIds = evaluateAchievements(makerSnap, []).map(item => item.id);
+  assert.ok(makerIds.includes('dream-maker'), 'maker 应解锁 dream-maker');
 });
 
 // ---- 引擎内成就解锁流程 ----

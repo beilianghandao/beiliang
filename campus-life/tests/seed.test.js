@@ -326,8 +326,9 @@ test('存档已接线：界面层会把存档读回来接着玩', () => {
   ['miniprogram/pages/game/game.js', 'web/app.js'].forEach(file => {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     assert.ok(/GameCore\.restore\(/.test(source), `${file} 应当调用 GameCore.restore 把存档读回来`);
-    assert.ok(/readProgress\(/.test(source), `${file} 应当读出局内进度`);
-    assert.ok(/writeProgress\(/.test(source), `${file} 应当把进度写回去`);
+    // 两套存档并存：早期 progress / 现在 run，任一接线即算通过
+    assert.ok(/readRun\(|readProgress\(/.test(source), `${file} 应当读出存档`);
+    assert.ok(/saveRunSilently\(|autosave\(|writeProgress\(/.test(source), `${file} 应当把进度写回去`);
   });
 });
 

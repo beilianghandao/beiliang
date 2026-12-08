@@ -78,9 +78,14 @@
 .legacy-mark { position: absolute; right: 16rpx; top: 16rpx; width: 34rpx; height: 34rpx; border-radius: 50%; background: #6d8b74; color: #fff; font-size: 20rpx; text-align: center; line-height: 34rpx; }
 .legacy-tip { margin: 16rpx 0 26rpx; font-size: 20rpx; line-height: 1.6; color: #9a9f94; }
 
-/* ===== 继续上一局 ===== */
-.resume-row { margin: 0 0 24rpx; padding: 20rpx 22rpx; border: 1rpx solid #d9dfd2; border-radius: 18rpx; background: #f2f6ec; display: flex; align-items: center; }
-.resume-info { flex: 1; display: flex; flex-direction: column; gap: 7rpx; min-width: 0; }
-.resume-title { font-size: 25rpx; font-weight: 600; color: #42584b; }
-.resume-desc { font-size: 20rpx; line-height: 1.5; color: #8f948a; }
-.resume-button { flex: 0 0 auto; margin: 0 0 0 18rpx; height: 64rpx; padding: 0 30rpx; border-radius: 14rpx; background: #4f715e; color: #fffdf1; font-size: 24rpx; line-height: 64rpx; }
+/* ===== 继续上次进度 ===== */
+.resume-card { display: flex; align-items: center; gap: 16rpx; margin: 22rpx 0 0; padding: 20rpx 22rpx; background: linear-gradient(105deg, rgba(255,253,244,.95), rgba(243,239,224,.9)); border: 1rpx solid rgba(124,154,127,.28); border-radius: 18rpx; box-shadow: 0 10rpx 26rpx rgba(60,83,63,.08); }
+.resume-icon { flex: 0 0 auto; width: 64rpx; height: 64rpx; border-radius: 16rpx; background: linear-gradient(150deg, #7b9a80, #547460); color: #f7f2e2; font: bold 30rpx "KaiTi", serif; text-align: center; line-height: 64rpx; }
+.resume-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5rpx; }
+.resume-title { font-size: 27rpx; font-weight: 600; color: #35584c; }
+.resume-meta { font-size: 21rpx; color: #67786c; }
+.resume-detail { font-size: 19rpx; color: #9a9a86; }
+.resume-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8rpx; }
+.resume-button { width: 118rpx; height: 58rpx; padding: 0; border-radius: 12rpx; background: #426a59; color: #fffdf4; font-size: 23rpx; line-height: 58rpx; }
+.resume-button::after, .resume-discard::after { border: 0; }
+.resume-discard { width: 118rpx; height: 50rpx; padding: 0; border-radius: 12rpx; background: transparent; border: 1rpx solid #b9b3a2; color: #8a8577; font-size: 20rpx; line-height: 48rpx; }

@@ -10,8 +10,22 @@
 
   <view class="semester-card">
     <view class="semester-icon">01</view>
-    <view class="semester-info"><text class="semester-title">新生学期 · 即将开始</text><text class="semester-desc">8 周校园生活 / 7 大场景 / 5 种人生结局</text></view>
+    <view class="semester-info"><text class="semester-title">新生学期 · 即将开始</text><text class="semester-desc">8 个学期 / 8 大场景 / 64 段原创剧情 / 6 种毕业结局</text></view>
     <view class="semester-badge">2026 秋</view>
+  </view>
+
+  <!-- 上次没走完的一局：继续，或者放弃重开 -->
+  <view wx:if="{{resume}}" class="resume-card">
+    <view class="resume-icon">续</view>
+    <view class="resume-body">
+      <text class="resume-title">继续上次的大学</text>
+      <text class="resume-meta">{{resume.characterName}} · 第 {{resume.playthrough}} 周目 · {{resume.semesterName}} · {{resume.weekText}}</text>
+      <text class="resume-detail">成就 {{resume.achievementCount}} 项 · 已做 {{resume.choiceCount}} 次选择 · {{resume.savedAtText}}</text>
+    </view>
+    <view class="resume-actions">
+      <button class="resume-button" bindtap="resumeGame">继续</button>
+      <button class="resume-discard" bindtap="discardRun">重开</button>
+    </view>
   </view>
 
   <view class="section-heading"><text>选择你的入学角色</text><text class="heading-note">每个选择，都有新的故事</text></view>

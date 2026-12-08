@@ -1046,11 +1046,13 @@ const ACHIEVEMENT_CATEGORIES = {
 // hidden: true 为隐藏成就——图鉴中只显示「？？？」，解锁后才显形
 const ACHIEVEMENTS = [
   // ---- 图鉴：故事收集与场景探索 ----
+  // 门槛按一周目可达上限校准（8 学期 × 4 周 = 32 次选择，最多完成 32 段不同故事）。
+  // id 保留历史命名以兼容旧存档，desc/check/progress 的阈值才是真实门槛。
   { id: 'first-story', cat: 'story', icon: '启', tier: 'bronze', name: '初次启程', desc: '完成第一段校园故事', check: s => s.completedCount >= 1, progress: s => [s.completedCount, 1] },
-  { id: 'story-16', cat: 'story', icon: '书', tier: 'bronze', name: '故事收集者', desc: '完成 16 段校园故事', check: s => s.completedCount >= 16, progress: s => [s.completedCount, 16] },
-  { id: 'story-32', cat: 'story', icon: '藏', tier: 'silver', name: '校园通', desc: '完成 32 段校园故事', check: s => s.completedCount >= 32, progress: s => [s.completedCount, 32] },
-  { id: 'story-48', cat: 'story', icon: '档', tier: 'silver', name: '青梧档案馆', desc: '完成 48 段校园故事', check: s => s.completedCount >= 48, progress: s => [s.completedCount, 48] },
-  { id: 'story-all', cat: 'story', icon: '鉴', tier: 'gold', name: '图鉴全收', desc: '集齐全部 64 段校园故事', check: s => s.completedCount >= s.totalStories, progress: s => [s.completedCount, s.totalStories] },
+  { id: 'story-16', cat: 'story', icon: '书', tier: 'bronze', name: '故事收集者', desc: '完成 12 段校园故事', check: s => s.completedCount >= 12, progress: s => [s.completedCount, 12] },
+  { id: 'story-32', cat: 'story', icon: '藏', tier: 'silver', name: '校园通', desc: '完成 20 段校园故事', check: s => s.completedCount >= 20, progress: s => [s.completedCount, 20] },
+  { id: 'story-48', cat: 'story', icon: '档', tier: 'silver', name: '青梧档案馆', desc: '完成 26 段校园故事', check: s => s.completedCount >= 26, progress: s => [s.completedCount, 26] },
+  { id: 'story-all', cat: 'story', icon: '鉴', tier: 'gold', name: '图鉴全收', desc: '集齐一周目全部 32 段校园故事', check: s => s.completedCount >= s.reachableStories, progress: s => [s.completedCount, s.reachableStories] },
   { id: 'all-scenes', cat: 'story', icon: '迹', tier: 'silver', name: '踏遍青梧', desc: '在全部 8 个场景留下足迹', check: s => s.visitedScenes >= s.totalScenes, progress: s => [s.visitedScenes, s.totalScenes] },
   { id: 'scene-master', cat: 'story', icon: '专', tier: 'silver', name: '场景大师', desc: '把某一个场景的 8 个任务全部做完', check: s => s.sceneMaxCompleted >= s.sceneQuestTarget, progress: s => [s.sceneMaxCompleted, s.sceneQuestTarget] },
   { id: 'revisit', cat: 'story', icon: '温', tier: 'bronze', name: '重温旧事', desc: '重温一段已完成的故事', check: s => s.repeatedQuests >= 1, progress: s => [s.repeatedQuests, 1] },
@@ -1086,6 +1088,8 @@ const ACHIEVEMENTS = [
   { id: 'semester-6', cat: 'career', icon: '暮', tier: 'silver', name: '毕业倒计时', desc: '读完前六个学期，进入大学最后一年', check: s => s.semestersFinished >= 6, progress: s => [s.semestersFinished, 6] },
   { id: 'graduate', cat: 'career', icon: '毕', tier: 'gold', name: '顺利毕业', desc: '走完八个学期，迎来毕业结局', check: s => s.graduated, progress: s => [s.semestersFinished, 8] },
   { id: 'star-of-qingwu', cat: 'career', icon: '星', tier: 'gold', name: '青梧之星', desc: '以「群星之间的求知者」结局毕业', check: s => s.endingId === 'scholar', progress: s => [s.endingId === 'scholar' ? 1 : 0, 1] },
+  { id: 'crowd-light', cat: 'career', icon: '灯', tier: 'gold', name: '众人之光', desc: '以「让每个人发光的人」结局毕业', check: s => s.endingId === 'leader', progress: s => [s.endingId === 'leader' ? 1 : 0, 1] },
+  { id: 'dream-maker', cat: 'career', icon: '匠', tier: 'gold', name: '造梦之手', desc: '以「把想法变成现实的人」结局毕业', check: s => s.endingId === 'maker', progress: s => [s.endingId === 'maker' ? 1 : 0, 1] },
   { id: 'rest-ending', cat: 'career', icon: '憩', tier: 'silver', name: '学会休息的人', desc: '以「认真生活的追光者」结局毕业', check: s => s.endingId === 'sunshine', progress: s => [s.endingId === 'sunshine' ? 1 : 0, 1] },
   { id: 'second-chance', cat: 'career', icon: '逆', tier: 'silver', name: '逆风翻盘', desc: '以「正在生长的普通大人」结局毕业', check: s => s.endingId === 'ordinary', progress: s => [s.endingId === 'ordinary' ? 1 : 0, 1] },
   { id: 'graduate-lin', cat: 'career', icon: '夏', tier: 'bronze', name: '知夏的答卷', desc: '以林知夏的身份完成毕业', check: s => s.graduated && s.characterId === 'lin', progress: s => [s.graduated && s.characterId === 'lin' ? 1 : 0, 1] },
@@ -1389,6 +1393,9 @@ class GameCore {
       energyLowReached: this.energyLowReached,
       completedCount: this.completed.length,
       totalStories: Object.values(EVENTS).reduce((sum, scene) => sum + scene.quests.length, 0),
+      // 一周目可达的不同故事上限：每学期 weeksPerSemester 周、共 maxSemesters 学期，
+      // 每周选择只完成 1 个不同 key，故上限 = 学期数 × 周数（默认 8 × 4 = 32）。
+      reachableStories: this.maxSemesters * this.weeksPerSemester,
       visitedScenes: Object.keys(sceneCounts).length,
       totalScenes: Object.keys(EVENTS).length,
       sceneMaxCompleted: Object.keys(EVENTS).reduce((max, sceneId) => Math.max(max, sceneCounts[sceneId] || 0), 0),
@@ -1949,7 +1956,14 @@ class GameCore {
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
-      burnedExams: this.burnedExams
+      burnedExams: this.burnedExams,
+      ending: this.ending,
+      // 考试进行中也可能被存档：题目、已答选项、剩余时间一并带上，
+      // 读档后从「当前这一题」继续，而不是重新开考或直接判超时。
+      currentExam: this.currentExam ? this.currentExam.map(item => ({ ...item, options: item.options.slice() })) : null,
+      examAnswers: this.examAnswers.slice(), examTimeouts: this.examTimeouts,
+      examTimer: this.examTimer ? { remaining: this.examTimer.remaining, running: false, lastAt: 0 } : null,
+      examStartEnergy: this.examStartEnergy
     };
   }
 
@@ -2000,6 +2014,18 @@ class GameCore {
     if (state.perfectScoreExams !== undefined) core.perfectScoreExams = state.perfectScoreExams;
     if (state.minExamScore !== undefined) core.minExamScore = state.minExamScore;
     if (state.burnedExams !== undefined) core.burnedExams = state.burnedExams;
+    // 存档时正在考试：恢复题目与已答选项，计时器保持暂停，
+    // 由界面在重新展示这一题时调用 resumeExam(now) 继续计时。
+    if (state.currentExam && Array.isArray(state.currentExam) && state.currentExam.length) {
+      core.currentExam = state.currentExam.map(item => ({ ...item, options: Array.isArray(item.options) ? item.options.slice() : [] }));
+      core.examAnswers = Array.isArray(state.examAnswers) ? state.examAnswers.slice() : [];
+      core.examTimeouts = Number(state.examTimeouts) || 0;
+      core.examTimer = state.examTimer
+        ? { remaining: Math.max(0, Math.min(EXAM_QUESTION_MS, Number(state.examTimer.remaining) || EXAM_QUESTION_MS)), running: false, lastAt: 0 }
+        : null;
+      core.examStartEnergy = state.examStartEnergy === null || state.examStartEnergy === undefined ? null : state.examStartEnergy;
+    }
+    if (state.ending) core.ending = state.ending;
     return core;
   }
 }
@@ -2128,7 +2154,9 @@ modules['save'] = function(module, exports, require) {
  *
  * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
  */
-const { LEGACY_OPTIONS, HIDDEN_EVENTS } = require('content');
+const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, semesterLabel } = require('content');
+const { decodeSeed, encodeSeed } = require('random');
+const { achievementById } = require('achievements');
 
 const META_KEY = 'qingwu-meta-v1';
 const PROGRESS_KEY = 'qingwu-progress-v1';
@@ -2351,11 +2379,255 @@ function summary(meta) {
   };
 }
 
+/* ================= 当前对局存档（run save）=================
+ *
+ * 跨周目存档记录「留下了什么」，这里记录「这一局走到哪了」：
+ * 种子、周次、属性、关系、因果日志、成就、甚至考试进行到第几题，
+ * 都能随时存下来，关掉页面之后原样接上。
+ *
+ * 只保留一份（新存档覆盖旧档）。结局结算后自动清空，
+ * 避免首页的「继续游戏」把玩家带回一局已经毕业的故事。
+ */
+const RUN_KEY = 'qingwu-run-v1';
+const RUN_VERSION = 1;
+const RUN_MAX_CHOICES = 120;
+const RUN_MAX_LOG = 40;
+// 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
+const RUN_EXAM_MS = 30000;
+
+function clampNum(value, min, max, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, num));
+}
+
+function intOr(value, fallback) {
+  const num = Math.floor(Number(value));
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function stringList(value, limit) {
+  if (!Array.isArray(value)) return [];
+  const list = value.filter(item => typeof item === 'string');
+  return limit ? list.slice(-limit) : list;
+}
+
+function cloneObjects(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
+}
+
+function sanitizeStats(raw, fallback) {
+  const stats = {};
+  STAT_KEYS.forEach(key => {
+    stats[key] = Math.round(clampNum(raw && raw[key], 0, 100, fallback[key] || 0));
+  });
+  return stats;
+}
+
+// 存档时可能正好停在某一题上：题目、已答选项和剩余时间都要留下，
+// 但计时器统一恢复成「暂停」——读档后重新开始计时，不能把离线时间算进去。
+function sanitizeExam(state) {
+  const empty = { currentExam: null, examAnswers: [], examTimeouts: 0, examTimer: null, examStartEnergy: null };
+  const questions = state.currentExam;
+  if (!Array.isArray(questions) || !questions.length) return empty;
+  const valid = questions.every(q => q && typeof q.question === 'string'
+    && Array.isArray(q.options) && q.options.length === 4
+    && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4);
+  if (!valid) return empty;
+
+  const answers = Array.isArray(state.examAnswers)
+    ? state.examAnswers.filter(a => Number.isInteger(a) && a >= -1 && a < 4).slice(0, questions.length)
+    : [];
+  // 题已经答完但还没结算：这类半截状态不还原，退回「考试周待开考」，避免读档卡死
+  if (answers.length >= questions.length) return empty;
+
+  const timer = state.examTimer && typeof state.examTimer === 'object'
+    ? { remaining: Math.round(clampNum(state.examTimer.remaining, 0, RUN_EXAM_MS, RUN_EXAM_MS)), running: false, lastAt: 0 }
+    : { remaining: RUN_EXAM_MS, running: false, lastAt: 0 };
+  const timeouts = Math.max(0, Math.min(answers.filter(a => a === -1).length, intOr(state.examTimeouts, 0)));
+  return {
+    currentExam: questions.map(q => ({ ...q, options: q.options.slice() })),
+    examAnswers: answers,
+    examTimeouts: timeouts,
+    examTimer: timer,
+    examStartEnergy: state.examStartEnergy === null || state.examStartEnergy === undefined
+      ? null : Math.round(clampNum(state.examStartEnergy, 0, 100, 82))
+  };
+}
+
+// 把任意来源的存档清洗成可信的一局：结构性损坏（缺角色 / 缺种子 / 缺进度）判为无效，
+// 数值越界则夹回合法区间。返回 null 表示「这份存档不能继续」。
+function normalizeRun(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const version = Number(raw.version);
+  if (Number.isFinite(version) && version > RUN_VERSION) return null; // 未来版本的档不硬读
+  const state = raw.state;
+  if (!state || typeof state !== 'object') return null;
+
+  const character = CHARACTERS.find(item => item.id === state.characterId);
+  if (!character) return null;
+  const seed = decodeSeed(state.seedCode);
+  if (seed === null) return null;
+  if (state.ending) return null; // 已经毕业的一局不作为「继续游戏」
+
+  const semester = intOr(state.semester, NaN);
+  if (!Number.isFinite(semester) || semester < 1 || semester > 8) return null;
+  const week = Math.max(1, Math.min(5, intOr(state.week, 1)));
+
+  const achievements = [];
+  stringList(state.achievements).forEach(id => {
+    if (achievementById(id) && !achievements.includes(id)) achievements.push(id);
+  });
+  const achievementLog = cloneObjects(state.achievementLog).filter(item => achievements.includes(item.id));
+
+  const choiceLog = cloneObjects(state.choiceLog).slice(-RUN_MAX_CHOICES).map(item => ({
+    ...item,
+    effects: item.effects && typeof item.effects === 'object' ? { ...item.effects } : {},
+    consequences: Array.isArray(item.consequences) ? cloneObjects(item.consequences) : []
+  }));
+
+  const visited = {};
+  if (state.visited && typeof state.visited === 'object') {
+    Object.keys(state.visited).forEach(key => {
+      const times = intOr(state.visited[key], 0);
+      if (times > 0) visited[key] = times;
+    });
+  }
+
+  const absoluteWeek = Math.max(
+    (semester - 1) * 4 + Math.min(week, 4),
+    intOr(state.absoluteWeek, 1)
+  );
+
+  const normalizedState = {
+    characterId: character.id,
+    stats: sanitizeStats(state.stats, character.stats),
+    energy: Math.round(clampNum(state.energy, 0, 100, 82)),
+    semester,
+    week,
+    completed: stringList(state.completed),
+    visited,
+    examScores: Array.isArray(state.examScores) ? state.examScores.map(score => Math.round(clampNum(score, 0, 100, 0))) : [],
+    log: stringList(state.log, RUN_MAX_LOG),
+    affinity: state.affinity && typeof state.affinity === 'object' ? { ...state.affinity } : {},
+    requests: cloneObjects(state.requests),
+    resolvedRequests: stringList(state.resolvedRequests),
+    triggers: cloneObjects(state.triggers),
+    pendingChains: cloneObjects(state.pendingChains),
+    absoluteWeek,
+    choiceLog,
+    choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
+    seedCode: encodeSeed(seed),
+    rngState: intOr(state.rngState, 0) >>> 0,
+    playthrough: Math.max(1, intOr(state.playthrough, 1)),
+    legacyId: typeof state.legacyId === 'string' ? state.legacyId : null,
+    legacyEnergyBonus: Math.round(clampNum(state.legacyEnergyBonus, 0, 20, 0)),
+    hiddenCleared: stringList(state.hiddenCleared),
+    achievements,
+    achievementLog,
+    energyLowReached: !!state.energyLowReached,
+    bestExamScore: Math.round(clampNum(state.bestExamScore, 0, 100, 0)),
+    perfectExams: Math.max(0, intOr(state.perfectExams, 0)),
+    calmExams: Math.max(0, intOr(state.calmExams, 0)),
+    perfectScoreExams: Math.max(0, intOr(state.perfectScoreExams, 0)),
+    minExamScore: state.minExamScore === null || state.minExamScore === undefined
+      ? null : Math.round(clampNum(state.minExamScore, 0, 100, 100)),
+    burnedExams: Math.max(0, intOr(state.burnedExams, 0)),
+    ending: null
+  };
+  Object.assign(normalizedState, sanitizeExam(state));
+
+  return {
+    version: RUN_VERSION,
+    savedAt: Math.max(0, intOr(raw.savedAt, 0)),
+    characterId: character.id,
+    characterName: character.name,
+    seedCode: normalizedState.seedCode,
+    semester,
+    semesterName: semesterLabel(semester),
+    week,
+    playthrough: normalizedState.playthrough,
+    legacyId: normalizedState.legacyId,
+    stats: normalizedState.stats,
+    energy: normalizedState.energy,
+    achievements,
+    choiceLog,
+    completed: normalizedState.completed,
+    hiddenCleared: normalizedState.hiddenCleared,
+    savedAtText: formatSavedAt(raw.savedAt),
+    state: normalizedState
+  };
+}
+
+function pad2(value) { return String(value).padStart(2, '0'); }
+
+// 首页只显示一句人话：刚刚 / 几分钟前 / 今天 HH:MM / 昨天 / 某月某日
+function formatSavedAt(timestamp, now = Date.now()) {
+  const time = Number(timestamp);
+  if (!Number.isFinite(time) || time <= 0) return '保存时间未知';
+  const diff = Math.max(0, now - time);
+  if (diff < 60 * 1000) return '刚刚保存';
+  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前保存`;
+  const date = new Date(time);
+  const sameDay = date.toDateString() === new Date(now).toDateString();
+  const clock = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  if (sameDay) return `今天 ${clock} 保存`;
+  const yesterday = new Date(now - 24 * 60 * 60 * 1000);
+  if (date.toDateString() === yesterday.toDateString()) return `昨天 ${clock} 保存`;
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${clock} 保存`;
+}
+
+function saveRun(core, store) {
+  if (!core || !core.character) return null;
+  if (core.ending) { clearRun(store); return null; } // 毕业即清档
+  let state = null;
+  try { state = core.serialize(); } catch (error) { return null; }
+  const run = normalizeRun({ version: RUN_VERSION, savedAt: Date.now(), state });
+  if (!run) return null;
+  try { backend(store).set(RUN_KEY, run); } catch (error) { /* 存不下就算了 */ }
+  return run;
+}
+
+function readRun(store) {
+  let raw = null;
+  try { raw = backend(store).get(RUN_KEY); } catch (error) { raw = null; }
+  return normalizeRun(raw);
+}
+
+function clearRun(store) {
+  try { backend(store).remove(RUN_KEY); } catch (error) { /* ignore */ }
+}
+
+function hasRun(store) { return !!readRun(store); }
+
+// 继续游戏入口要展示的信息（不把整份 state 丢给 UI）
+function describeRun(run) {
+  if (!run) return null;
+  const legacy = run.legacyId ? LEGACY_OPTIONS.find(item => item.id === run.legacyId) : null;
+  return {
+    characterName: run.characterName,
+    semesterName: run.semesterName,
+    week: run.week,
+    weekText: run.week > 4 ? '期末周' : `第 ${run.week} / 4 周`,
+    playthrough: run.playthrough,
+    achievementCount: run.achievements.length,
+    choiceCount: run.choiceLog.length,
+    completedCount: run.completed.length,
+    legacyName: legacy ? legacy.name : '',
+    savedAt: run.savedAt,
+    savedAtText: run.savedAtText
+  };
+}
+
 module.exports = {
-  META_KEY, PROGRESS_KEY, TOTAL_HIDDEN, STAT_KEYS,
+  // 两套并存：progress 是「续上一局」早期实现，run 是后来的完整存档；
+  // 页面与测试两边都在用，导出缺一个就会 runtime 报 undefined。
+  META_KEY, PROGRESS_KEY, RUN_KEY, RUN_VERSION, RUN_MAX_CHOICES, TOTAL_HIDDEN, STAT_KEYS,
   emptyMeta, normalize, readMeta, writeMeta, clearMeta, recordRun,
   isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend,
-  readProgress, writeProgress, clearProgress, progressSummary
+  readProgress, writeProgress, clearProgress, progressSummary,
+  normalizeRun, saveRun, readRun, clearRun, hasRun, describeRun, formatSavedAt
 };
 
 };
@@ -2451,15 +2723,22 @@ function isPreMatted(img) {
   const ih = img.naturalHeight || img.height;
   if (!iw || !ih) return false;
   if (typeof document === 'undefined' || !document.createElement) return false;
-  const cv = document.createElement('canvas');
-  cv.width = 8; cv.height = 8;
-  const g = cv.getContext('2d');
-  if (!g) return false;
-  g.drawImage(img, 0, 0, 8, 8);
-  const d = g.getImageData(0, 0, 8, 8).data;
-  let clear = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i] < 12) clear++;
-  return clear >= 48;                 // 64 个采样点里大半透明，就当已抠好
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 8; cv.height = 8;
+    const g = cv.getContext('2d');
+    if (!g) return false;
+    g.drawImage(img, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data;
+    let clear = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 12) clear++;
+    return clear >= 48;               // 64 个采样点里大半透明，就当已抠好
+  } catch (error) {
+    // 双击 index.html（file:// 协议）时，浏览器会把同目录图片判成跨域污染，
+    // getImageData 抛 SecurityError。素材本身已是抠好的透明 PNG，
+    // 读不到像素就按「已抠图」处理，否则会退回逐笔绘制的简笔小人。
+    return true;
+  }
 }
 
 function matteStandee(img) {
@@ -2475,8 +2754,14 @@ function matteStandee(img) {
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   if (!g) return null;
-  g.drawImage(img, 0, 0, W, H);
-  const data = g.getImageData(0, 0, W, H);
+  let data;
+  try {
+    g.drawImage(img, 0, 0, W, H);
+    data = g.getImageData(0, 0, W, H);
+  } catch (error) {
+    // 同上：file:// 下读不到像素，交给调用方用原图兜底
+    return null;
+  }
   const px = data.data;
   const seen = new Uint8Array(W * H);
   const stack = [];
