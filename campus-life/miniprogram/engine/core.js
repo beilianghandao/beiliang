@@ -1,8 +1,14 @@
-const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, affinityTier, getExamQuestions, semesterLabel } = require('../data/content');
+const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, AFFINITY_TIERS, affinityTier, getExamQuestions, semesterLabel } = require('../data/content');
 const { createRng, decodeSeed, encodeSeed } = require('./random');
 const { evaluateAchievements, achievementById } = require('../data/achievements');
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
+
+// 「众望所归」结局的判定口径：关系总分 × 权重，且至少要和这么多个人处出关系
+const BELOVED_WEIGHT = 1.2;
+const BELOVED_MIN_TIES = 3;
+// 每个人的好感最多按「挚友」这一档计入总分：死磕一个人不算众望所归
+const BELOVED_CAP = AFFINITY_TIERS[0].min;
 
 // 期末考单题限时（毫秒）：考试卡倒计时与超时判错共用
 const EXAM_QUESTION_MS = 30000;
@@ -93,6 +99,7 @@ class GameCore {
     this.seedCode = resolveSeedCode(opts.seedCode);  // 本局的种子码：同码必然复现同一局
     this.seed = decodeSeed(this.seedCode);
     this.rng = createRng(this.seed);
+    this.timeline = [];         // 人生轨迹：结局页那条四年时间轴的素材
 
     // ===== 周目继承 =====
     this.playthrough = Math.max(1, Math.floor(opts.playthrough || 1));
@@ -106,6 +113,7 @@ class GameCore {
     this.totalHiddenQuests = Object.keys(HIDDEN_EVENTS).reduce((sum, scene) => sum + HIDDEN_EVENTS[scene].length, 0);
 
     if (opts.legacyId) this.applyLegacy(opts.legacyId);
+    this.markTimeline('start', '你踏进了青梧大学', `${this.character.name} · 种子 ${this.seedCode}`, 'start');
   }
 
   get semesterName() { return semesterLabel(this.semester); }
@@ -375,13 +383,71 @@ class GameCore {
   affinityTierOf(npcId) { return affinityTier(this.affinityOf(npcId)); }
   npcOfScene(sceneId) { return NPCS.find(n => n.event === sceneId) || null; }
 
+  // 记下一个转折点：结局页的四年时间轴靠它
+  markTimeline(type, title, detail = '', tone = 'plain') {
+    this.timeline.push({
+      type, title, detail, tone,
+      semester: this.semester,
+      week: Math.min(this.week, this.weeksPerSemester),
+      absoluteWeek: this.absoluteWeek
+    });
+  }
+
+  // 关系总览：结局判定和结算面板都要用
+  affinitySummary() {
+    const values = NPCS.map(npc => this.affinityOf(npc.id));
+    const met = values.filter(value => value !== 0).length;
+    const raw = values.reduce((sum, value) => sum + value, 0);
+    return {
+      // 计入结局的总分：每个人最多按「挚友」这一档算
+      total: values.reduce((sum, value) => sum + Math.min(value, BELOVED_CAP), 0),
+      met,
+      average: met ? Math.round(raw / met) : 0,
+      close: values.filter(value => value >= 30).length,     // 亲近及以上
+      devoted: values.filter(value => value >= 50).length     // 挚友
+    };
+  }
+
+  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔
+  applyAffinityDelta(npcId, delta) {
+    const before = this.affinityTierOf(npcId).name;
+    this.affinity[npcId] = (this.affinity[npcId] || 0) + delta;
+    const total = this.affinityOf(npcId);
+    const tier = affinityTier(total);
+    if (tier.name !== before) {
+      this.markTimeline('affinity', `和${this.npcName(npcId)}的关系${delta >= 0 ? '更进了一步' : '淡了下去'}`, `${total} · ${tier.name}`, delta >= 0 ? 'warm' : 'cold');
+    }
+    return { npc: npcId, name: this.npcName(npcId), delta, total, tier };
+  }
+
+  // 场景任务带的好感：记到这个场景的主角身上（重温时和属性收益一起递减）
+  applySceneAffinity(npc, choice, factor = 1) {
+    if (!npc || !choice || !choice.affinity) return null;
+    const delta = Math.round(choice.affinity * factor);
+    if (!delta) return null;
+    return this.applyAffinityDelta(npc.id, delta);
+  }
+
+  // 某个选项在当前进度下能拿到多少好感（选项提示用）
+  affinityPreview(sceneId, questIndex, choiceIndex) {
+    const quest = this.questAt(sceneId, questIndex);
+    const choice = quest && quest.choices && quest.choices[choiceIndex];
+    if (!choice || !choice.affinity) return 0;
+    const key = `${sceneId}:${questIndex}`;
+    const factor = (this.visited[key] || 0) > 0 ? 0.4 : 1;
+    return Math.round(choice.affinity * factor);
+  }
+
   // 统一结算属性/精力，角色特长与好感度加成都收在这里
   applyEffects(effects, options = {}) {
     const { sceneId = null, factor = 1, npcId = null } = options;
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
-      if (key !== 'energy') value = Math.max(1, Math.round(value * factor));
+      // 正收益至少给 1（重温衰减后别变成 0，白点一次）；
+      // 负数照扣——拒绝一个请求的代价不能被抹成 +1
+      if (key !== 'energy' && value > 0) value = Math.max(1, Math.round(value * factor));
+      else if (key !== 'energy') value = Math.round(value * factor);
       if (key === 'knowledge' && this.character.id === 'chen' && value > 0 && sceneId && ['library', 'classroom', 'lab'].includes(sceneId)) value += 2;
       if (key === 'social' && this.character.id === 'lin' && value > 0) value += 1;
       // 关系维护到位时，和这个人有关的行动收益更高
@@ -412,6 +478,8 @@ class GameCore {
     this.requests = this.requests.filter(item => {
       if (this.absoluteWeek - item.since < this.requestPatience) return true;
       this.affinity[item.npc] = (this.affinity[item.npc] || 0) - 4;
+      // 人已经走了，这份请求不会再上门一次
+      if (!this.resolvedRequests.includes(item.id)) this.resolvedRequests.push(item.id);
       this.log.unshift(`有人等了你很久，最后还是走了。`);
       return false;
     });
@@ -451,19 +519,20 @@ class GameCore {
     if (!choice) return null;
     const applied = this.applyEffects(choice.effects, { npcId: item.npc });
     const delta = choice.affinity || 0;
-    this.affinity[item.npc] = (this.affinity[item.npc] || 0) + delta;
+    const relation = this.applyAffinityDelta(item.npc, delta);
     this.requests.splice(this.requests.indexOf(item), 1);
     this.resolvedRequests.push(requestId);
-    const total = this.affinityOf(item.npc);
-    const name = this.npcName(item.npc);
-    this.log.unshift(`你${delta >= 0 ? '答应' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
+    const total = relation.total;
+    const name = relation.name;
+    this.log.unshift(`你${delta >= 0 ? '答应了' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
+    this.markTimeline('request', `你${delta >= 0 ? '答应了' : '拒绝了'}${name}的请求`, def.title, delta >= 0 ? 'warm' : 'cold');
     this.pushLog({
       type: 'request', title: def.title, sceneName: name, speaker: name,
       choice: choice.text, effects: applied, tags: effectTags(applied),
       affinity: { npc: item.npc, name, delta, total, accepted: delta > 0 },
       note: delta >= 0 ? '答应下来，关系往前走了一步。' : '拒绝也会被记住，关系往后退了一步。'
     });
-    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: affinityTier(total), accepted: delta > 0 };
+    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: relation.tier, accepted: delta > 0 };
   }
 
   npcName(npcId) {
@@ -499,6 +568,7 @@ class GameCore {
         // 因果闭环：回头给当初那个选择补上「它后来引发了什么」
         this.markConsequenceFired(entry.origin, entry.eventId, this.absoluteWeek);
         const def = CHAIN_EVENTS[entry.eventId];
+        if (def) this.markTimeline('chain', def.title, `${def.speaker} · ${def.place}`, 'chain');
         if (def && def.next) this.scheduleTrigger(def.next, def.nextDelay || 2, entry.origin);
       });
     }
@@ -582,12 +652,15 @@ class GameCore {
     const factor = repeat ? 0.4 : 1;
     const npc = this.npcOfScene(sceneId);
     const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
+    // 和这个人共处的日常，也算进关系里
+    const relation = this.applySceneAffinity(npc, choice, factor);
     if (this.character.id === 'su' && !this.visited[key]) this.stats.mood = clamp(this.stats.mood + 2);
     if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
     this.visited[key] = (this.visited[key] || 0) + 1;
     if (!this.completed.includes(key)) this.completed.push(key);
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
+    if (relation) this.log.unshift(`和${relation.name}更近了一步（好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}，当前 ${relation.total} · ${relation.tier.name}）。`);
     if (hidden && !this.hiddenCleared.includes(quest.id)) this.hiddenCleared.push(quest.id);
 
     // 把这次选择写进因果记录，后面再有后果发作就能挂回这一条
@@ -617,14 +690,17 @@ class GameCore {
     const fired = this.collectTriggers();
     const request = this.scheduleRequest();
     this.checkAchievements();
-    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, logId: record.id, hidden: hidden ? quest : null };
+    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, relation, logId: record.id, hidden: hidden ? quest : null };
   }
 
   startExam(now = 0) {
     if (!this.examReady) return null;
-    this.currentExam = pickExamQuestions(this.rng);
-    this.examAnswers = [];
-    this.examTimeouts = 0;
+    // 存档里带着这一套题就接着考，别重新抽一套
+    if (!this.currentExam) {
+      this.currentExam = pickExamQuestions(this.rng);
+      this.examAnswers = [];
+      this.examTimeouts = 0;
+    }
     this.examStartEnergy = this.energy;
     this.resetExamTimer(now);
     return this.currentExam;
@@ -660,13 +736,20 @@ class GameCore {
       choice: `答对 ${correct} / ${questions.length} 题`,
       effects: {}, tags: ['学业'], note: `期末成绩 ${score} 分，已计入四年均分。`
     });
+    this.markTimeline('exam', `${this.semesterName}的期末考试`, `答对 ${correct} / ${questions.length} 题 · ${score} 分`, 'exam');
     this.absoluteWeek += 1;      // 考试与假期也占掉一周，延迟队列继续往下走
     this.collectTriggers();
     this.scheduleRequest();
 
     if (this.semester >= this.maxSemesters) {
       const avg = Math.round(this.examScores.reduce((a, b) => a + b, 0) / this.examScores.length);
-      this.ending = { ...this.pickEnding(avg), score: avg, examScores: [...this.examScores], stats: { ...this.stats } };
+      const ending = this.pickEnding(avg);
+      this.markTimeline('ending', ending.title, `${ending.tag} · 种子 ${this.seedCode}`, 'ending');
+      this.ending = {
+        ...ending, score: avg, examScores: [...this.examScores], stats: { ...this.stats },
+        relation: this.affinitySummary(), timeline: [...this.timeline],
+        seed: this.seed, seedCode: this.seedCode
+      };
       this.checkAchievements();
       return { ending: this.ending };
     }
@@ -683,31 +766,46 @@ class GameCore {
 
   pickEnding(avgExam) {
     const s = this.stats;
+    const relation = this.affinitySummary();
     const scores = {
       scholar: s.knowledge + avgExam,
       leader: s.social + s.practice,
       maker: s.practice + s.knowledge * 0.5 + avgExam * 0.3,
-      sunshine: s.mood + s.fitness
+      sunshine: s.mood + s.fitness,
+      // 「众望所归」看的是关系总分：和很多人处出关系，才配得上这一档
+      beloved: relation.met >= BELOVED_MIN_TIES ? Math.round(relation.total * BELOVED_WEIGHT) : 0
     };
-    const order = ['scholar', 'leader', 'maker', 'sunshine'];
+    const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
     let best = order[0];
     order.forEach(id => { if (scores[id] > scores[best]) best = id; });
     if (scores[best] < 100) return ENDINGS.find(e => e.id === 'ordinary');
     return ENDINGS.find(e => e.id === best);
   }
 
+  // 存档是一份快照：返回的都是副本，调用方改动返回值不会污染当前这一局
   serialize() {
     return {
-      characterId: this.character.id, stats: this.stats, energy: this.energy,
-      semester: this.semester, week: this.week, completed: this.completed,
-      visited: this.visited, examScores: this.examScores, log: this.log.slice(0, 40),
-      affinity: this.affinity, requests: this.requests, resolvedRequests: this.resolvedRequests,
-      triggers: this.triggers, pendingChains: this.pendingChains, absoluteWeek: this.absoluteWeek,
-      choiceLog: this.choiceLog.slice(-120), choiceSeq: this.choiceSeq,
-      seedCode: this.seedCode, rngState: this.rng.getState(),
+      characterId: this.character.id, stats: { ...this.stats }, energy: this.energy,
+      semester: this.semester, week: this.week, completed: this.completed.slice(),
+      visited: { ...this.visited }, examScores: this.examScores.slice(), log: this.log.slice(0, 40),
+      affinity: { ...this.affinity },
+      requests: this.requests.map(item => ({ ...item })),
+      resolvedRequests: this.resolvedRequests.slice(),
+      triggers: this.triggers.map(item => ({ ...item })),
+      pendingChains: this.pendingChains.slice(),
+      absoluteWeek: this.absoluteWeek,
+      choiceLog: this.choiceLog.slice(-120).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } })),
+      choiceSeq: this.choiceSeq,
+      seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
+      timeline: this.timeline.map(item => ({ ...item })),
+      // 考试进行到一半也要能接着考：这一套题和已答的题一起存
+      currentExam: this.currentExam ? this.currentExam.map(question => ({ ...question })) : null,
+      examAnswers: this.examAnswers.slice(),
+      examTimeouts: this.examTimeouts,
       playthrough: this.playthrough, legacyId: this.legacyId,
-      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared,
-      achievements: this.achievements.slice(), achievementLog: this.achievementLog.slice(),
+      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
+      achievements: this.achievements.slice(),
+      achievementLog: this.achievementLog.map(entry => ({ ...entry })),
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
@@ -726,14 +824,15 @@ class GameCore {
   // 所以还原之后继续玩，抽到的考题和结局都和存档时一模一样。
   static restore(state) {
     const core = new GameCore(state.characterId, state.seedCode);
-    core.stats = { ...state.stats };
-    core.energy = state.energy;
-    core.semester = state.semester;
-    core.week = state.week;
-    core.completed = state.completed.slice();
-    core.visited = { ...state.visited };
-    core.examScores = state.examScores.slice();
-    core.choiceLog = state.choiceLog.map(entry => ({ ...entry, effects: { ...entry.effects } }));
+    // 属性表缺项时按角色初始值回退，不能给出一张空表或半张表
+    core.stats = { ...core.stats, ...(state.stats || {}) };
+    core.energy = state.energy !== undefined ? state.energy : core.energy;
+    core.semester = state.semester !== undefined ? state.semester : core.semester;
+    core.week = state.week !== undefined ? state.week : core.week;
+    core.completed = (state.completed || []).slice();
+    core.visited = { ...(state.visited || {}) };
+    core.examScores = (state.examScores || []).slice();
+    core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
     core.log = (state.log || []).slice();
     core.affinity = { ...(state.affinity || {}) };
@@ -752,6 +851,12 @@ class GameCore {
     core.hiddenCleared = (state.hiddenCleared || []).slice();
     if (state.choiceSeq !== undefined) core.choiceSeq = state.choiceSeq;
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
+    // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
+    core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    // 考试进行到一半的存档：这一套题和已答的题一起带回来，接着考
+    core.currentExam = state.currentExam ? state.currentExam.map(question => ({ ...question })) : null;
+    core.examAnswers = (state.examAnswers || []).slice();
+    core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
     if (state.achievements !== undefined) core.achievements = state.achievements.slice();
     if (state.achievementLog !== undefined) core.achievementLog = state.achievementLog.map(item => ({ ...item }));
