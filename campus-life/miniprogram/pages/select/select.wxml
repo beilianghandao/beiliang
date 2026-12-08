@@ -10,7 +10,7 @@
 
   <view class="semester-card">
     <view class="semester-icon">01</view>
-    <view class="semester-info"><text class="semester-title">新生学期 · 即将开始</text><text class="semester-desc">8 周校园生活 / 7 大场景 / 5 种人生结局</text></view>
+    <view class="semester-info"><text class="semester-title">新生学期 · 即将开始</text><text class="semester-desc">8 个学期 / 8 大场景 / 64 段原创剧情 / 5 种毕业结局</text></view>
     <view class="semester-badge">2026 秋</view>
   </view>
 
