@@ -349,7 +349,7 @@ function updateNearby(nearby) {
   const toast = $('#location-toast');
   toast.classList.toggle('hidden', !nearby);
   if (!nearby) return;
-  const tip = nearby.type === 'npc' ? '点一下，和他聊两句' : '点击进入，查看可做的任务';
+  const tip = nearby.type === 'npc' ? '点一下，和他聊两句' : '点击进入，查看可接任务';
   toast.setAttribute('aria-label', nearby.type === 'npc' ? `与${nearby.name}交谈` : `进入${nearby.name}`);
   toast.innerHTML = `<span>⌖</span><div><b>${nearby.name}</b><small>${tip}</small></div>`;
 }
@@ -610,15 +610,15 @@ function showCause() {
 
 function showGuide() {
   const items = [
-    ['四年八学期','8 个学期覆盖完整大学四年。每学期 4 周行动 + 1 次期末考；每个场景有 2 个可接任务。'],
+    ['四年八学期','8 个学期覆盖完整大学四年。每学期 4 周行动 + 1 次期末考；每个场景有 8 个可接任务。'],
     ['自由探索','拖动摇杆、使用 WASD / 方向键，或点击地面寻路。走近建筑入口与 NPC 即可进入场景接任务。'],
-    ['做出选择','16 个任务各有多个选项。重复完成仍有收益，但属性成长会递减。'],
+    ['做出选择','64 个任务各有多个选项，每段任务 5 轮问答。重复完成仍有收益，但属性成长会递减。'],
     ['有人会来找你','同学会带着请求找上门，你可以答应或拒绝。好感度记录你每一次选择，也决定你们之后能走多近。'],
     ['小决定会滚大','一次翘课会在几周后连锁引发点名、辅导员谈话、家长来电。右上角的 ✉ 提醒你还有什么事没处理。'],
     ['选择有因果','右上角的「因」随时可以翻：每一次选择、当场的影响，以及它几周后引发了什么，都按学期记在里面，不用事后回想。'],
     ['周目会累积','毕业之后可以带着一样东西重开：属性、道具、每周精力或一份好感。继承不同的东西，会让对应场景里藏着的隐藏事件显形。'],
     ['照顾自己','行动消耗精力，每周恢复 10 点（江野 +8）。精力过低会影响心态，期末后假期会大幅恢复。'],
-    ['迎接毕业','每学期期末考由 5 道情境题 + 日常成长计分。大四下学期结束后，根据四年积累走向毕业结局。']
+    ['迎接毕业','每学期期末考 5 道情境题 + 日常成长计分。大四下学期结束后，根据四年积累走向 5 种毕业结局之一。']
   ];
   openModal('guide', `<article class="small-panel"><button class="panel-close" data-action="close">×</button><div class="panel-kicker">NEW STUDENT HANDBOOK</div><h2 class="panel-title">新生校园指南</h2>${items.map((item, i) => `<div class="guide-item"><span>0${i + 1}</span><div><b>${item[0]}</b><p>${item[1]}</p></div></div>`).join('')}<button class="secondary-button" data-action="close">我准备好了</button><button class="text-button" data-action="restart">重新选择角色</button></article>`);
 }
