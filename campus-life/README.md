@@ -24,7 +24,7 @@
 - **隐藏事件**：5 个场景各藏一段只有继承对应遗物才会显形的事件，并带自己的解锁条件（继承遗物 + 完成该场景前置任务），完成后计入隐藏事件进度
 - **因果面板**：`choiceLog` 记录每一次选择、当场的影响，以及它几周后引发的连锁后果；右上角「因」随时按学期翻看，还没发作的后果会提前列出来
 - **随时存档与继续游戏**：当前对局随时落档（刷页、切后台、关掉小程序都不丢），首页显示角色 / 周目 / 学期 / 周次 / 成就与保存时间，可「继续游戏」或「放弃并重开」；种子、属性、选择日志、成就、关系与考试进度都会原样恢复
-- **CI 关卡**：`npm test` / `npm run check` / `npm run build` 三道检查，配置在 `campus-life/.github/workflows/ci.yml`；GitHub 只识别仓库根目录的 `.github/workflows/`，把该文件挪到仓库根才会自动跑起来
+- **CI 关卡**：`npm test` / `npm run check` / `npm run build` 三道检查，由 GitHub Actions 自动运行（配置在仓库根目录的 `.github/workflows/ci.yml`）
 
 ## 快速体验
 
@@ -47,30 +47,34 @@ npm start
 
 ## 目录约定
 
+游戏本体在仓库根目录的 `campus-life/` 里，CI 配置在仓库根的 `.github/workflows/`：
+
 ```text
-miniprogram/
-  data/content.js          # 角色、建筑、NPC、场景美术、64 段任务剧情、题库、请求与结局内容
-                           # 以及 LEGACY_OPTIONS（周目继承项）与 HIDDEN_EVENTS（隐藏事件）
-  data/expansion.js        # 剧情扩展：每个场景补到 8 个任务，以及每段任务 5 轮问答的生成规则
-  data/achievements.js     # 50 项成就的达成条件与图鉴分组（含 8 项隐藏成就）
-  engine/core.js           # 属性、学期周数、好感与请求调度、连锁触发、按种子抽题、期末考试和毕业结局逻辑
-  engine/random.js         # 种子码编解码与可复现随机数（熵由界面传入，引擎自己不掷骰子）
-  engine/choicelog.js      # 选择日志视图模型（两端共用）
-  engine/save.js           # 跨周目存档 + 当前对局存档：周目数、最高属性、结局、隐藏事件、
-                           # 当前对局的种子 / 周次 / 属性 / 因果日志 / 成就 / 考试进度
-                           # 同时负责周目继承、隐藏事件解锁与 choiceLog 因果记录
-  engine/renderer.js       # Canvas 校园、人物与场景插画背景绘制
-  engine/world.js          # 移动、碰撞、镜头交互所需的世界状态
-  pages/select/            # 角色选择页 + 种子码 + 周目继承选择
-  pages/game/              # 小程序游戏页与交互（含因果面板）
-web/                       # 浏览器预览；bundle.js 为自动生成文件
-web/sprite-lab.html        # 人物建模对照页（4 角色 × 4 朝向 × 走动/静止）
-web/walk-lab.html          # 步态对照页（一个周期 6 帧）
-scripts/                   # 构建、静态服务器与检查脚本
-tests/                     # 6 个测试文件：核心玩法、种子、继承因果、成就考试、存档续玩、文案一致性
-tools/                     # 抠图与调色脚本（只在改素材时用）
-generated-assets/          # AI 生成的原始立绘与走路帧（素材源，游戏运行不读取）
-.github/workflows/ci.yml   # 团队自动检查
+campus-life/
+  miniprogram/
+    data/content.js          # 角色、建筑、NPC、场景美术、64 段任务剧情、题库、请求与结局内容
+                             # 以及 LEGACY_OPTIONS（周目继承项）与 HIDDEN_EVENTS（隐藏事件）
+    data/expansion.js        # 剧情扩展：每个场景补到 8 个任务，以及每段任务 5 轮问答的生成规则
+    data/achievements.js     # 50 项成就的达成条件与图鉴分组（含 8 项隐藏成就）
+    engine/core.js           # 属性、学期周数、好感与请求调度、连锁触发、按种子抽题、期末考试和毕业结局逻辑
+    engine/random.js         # 种子码编解码与可复现随机数（熵由界面传入，引擎自己不掷骰子）
+    engine/choicelog.js      # 选择日志视图模型（两端共用）
+    engine/save.js           # 跨周目存档 + 当前对局存档：周目数、最高属性、结局、隐藏事件、
+                             # 当前对局的种子 / 周次 / 属性 / 因果日志 / 成就 / 考试进度
+                             # 同时负责周目继承、隐藏事件解锁与 choiceLog 因果记录
+    engine/renderer.js       # Canvas 校园、人物与场景插画背景绘制
+    engine/world.js          # 移动、碰撞、镜头交互所需的世界状态
+    pages/select/            # 角色选择页 + 种子码 + 周目继承选择
+    pages/game/              # 小程序游戏页与交互（含因果面板）
+  web/                       # 浏览器预览；bundle.js 为自动生成文件
+  web/sprite-lab.html        # 人物建模对照页（4 角色 × 4 朝向 × 走动/静止）
+  web/walk-lab.html          # 步态对照页（一个周期 6 帧）
+  scripts/                   # 构建、静态服务器与检查脚本
+  tests/                     # 6 个测试文件：核心玩法、种子、继承因果、成就考试、存档续玩、文案一致性
+  tools/                     # 抠图与调色脚本（只在改素材时用）
+  generated-assets/          # AI 生成的原始立绘与走路帧（素材源，游戏运行不读取）
+
+.github/workflows/ci.yml     # 团队自动检查（在仓库根，GitHub 只认这个位置）
 ```
 
 ## 周目继承与因果面板
