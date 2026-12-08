@@ -48,17 +48,17 @@ const EVENTS = {
       {
         id: 'lib-1', title: '闭馆音乐响起之前', text: '闭馆音乐轻轻响起。你合上看了很久的参考书，却发现一道题仍没有头绪。邻座的周予安把一张便签推过来：“要不要试试换一种思路？”',
         choices: [
-          { text: '和他一起拆解题干，整理自己的知识框架', hint: '学识 +8 · 精力 -12', effects: { knowledge: 8, energy: -12 }, reply: '你们把复杂的题目拆成几个小问题。走出图书馆时，夜色已经很深，但你的思路前所未有地清晰。' },
-          { text: '先请他吃夜宵，聊聊大学里的学习方法', hint: '人缘 +6 · 学识 +3 · 精力 -6', effects: { social: 6, knowledge: 3, energy: -6 }, reply: '从错题本聊到社团，从专业聊到未来。你忽然发现，所谓前辈，也只是比你早走了几步的人。' },
-          { text: '今天到此为止，去湖边吹吹风', hint: '心态 +7 · 精力 +10', effects: { mood: 7, energy: 10 }, reply: '你没有为难自己。晚风掠过湖面，未解的题依然在那里，但你已经攒好了明天再出发的力气。' }
+          { text: '和他一起拆解题干，整理自己的知识框架', hint: '学识 +8 · 精力 -12', effects: { knowledge: 8, energy: -12 }, affinity: 9, reply: '你们把复杂的题目拆成几个小问题。走出图书馆时，夜色已经很深，但你的思路前所未有地清晰。' },
+          { text: '先请他吃夜宵，聊聊大学里的学习方法', hint: '人缘 +6 · 学识 +3 · 精力 -6', effects: { social: 6, knowledge: 3, energy: -6 }, affinity: 7, reply: '从错题本聊到社团，从专业聊到未来。你忽然发现，所谓前辈，也只是比你早走了几步的人。' },
+          { text: '今天到此为止，去湖边吹吹风', hint: '心态 +7 · 精力 +10', effects: { mood: 7, energy: 10 }, affinity: 0, reply: '你没有为难自己。晚风掠过湖面，未解的题依然在那里，但你已经攒好了明天再出发的力气。' }
         ]
       },
       {
         id: 'lib-2', title: '古籍修复室的午后', text: '图书馆角落的修复室里，老师正对着一页破损的旧书发愁。“缺个手稳心细的帮手。”她抬头看见了你。',
         choices: [
-          { text: '戴上手套，陪她一点点修补书页', hint: '实践 +7 · 心态 +4 · 精力 -10', effects: { practice: 7, mood: 4, energy: -10 }, reply: '镊子夹起薄如蝉翼的补纸，你第一次觉得“慢”也是一种力量。旧书重获新生的那一刻，老师郑重地向你道谢。' },
-          { text: '帮忙把修复过程做成数字化档案', hint: '学识 +5 · 实践 +5', effects: { knowledge: 5, practice: 5 }, reply: '你为每一页建立编号与影像档案。传统手艺与现代技术在你手里握了个手。' },
-          { text: '安静读完了那本书的完整影印本', hint: '学识 +8 · 精力 -8', effects: { knowledge: 8, energy: -8 }, reply: '百年的文字穿过泛黄的纸页抵达你。离开时，你在借阅卡上郑重写下自己的名字。' }
+          { text: '戴上手套，陪她一点点修补书页', hint: '实践 +7 · 心态 +4 · 精力 -10', effects: { practice: 7, mood: 4, energy: -10 }, affinity: 3, reply: '镊子夹起薄如蝉翼的补纸，你第一次觉得“慢”也是一种力量。旧书重获新生的那一刻，老师郑重地向你道谢。' },
+          { text: '帮忙把修复过程做成数字化档案', hint: '学识 +5 · 实践 +5', effects: { knowledge: 5, practice: 5 }, affinity: 3, reply: '你为每一页建立编号与影像档案。传统手艺与现代技术在你手里握了个手。' },
+          { text: '安静读完了那本书的完整影印本', hint: '学识 +8 · 精力 -8', effects: { knowledge: 8, energy: -8 }, affinity: 2, reply: '百年的文字穿过泛黄的纸页抵达你。离开时，你在借阅卡上郑重写下自己的名字。' }
         ]
       }
     ]
@@ -70,16 +70,16 @@ const EVENTS = {
       {
         id: 'cls-1', title: '被点名的三分钟', text: '课堂讨论陷入沉默。许老师看向你：“我想听听不同的观点，不用标准答案。”教室里安静下来，所有人都在等你的回应。',
         choices: [
-          { text: '站起来，坦诚说出不成熟的想法', hint: '学识 +5 · 实践 +5 · 心态 +2', effects: { knowledge: 5, practice: 5, mood: 2 }, reply: '你的声音起初有些发紧，后来越说越流畅。老师没有评价对错，只追问了一个更深的问题——这正是思考开始的地方。' },
-          { text: '先邀请同桌一起补充，再共同回答', hint: '人缘 +7 · 学识 +3', effects: { social: 7, knowledge: 3 }, reply: '你们一人一句，竟拼出了完整的答案。同桌悄悄松了口气，下课后约你下次继续组队。' },
-          { text: '趁老师转身写板书，从后门溜出去', hint: '心态 +6 · 精力 +8 · 翘课会有连锁反应', effects: { mood: 6, energy: 8 }, chain: { event: 'roll-call', delay: 1 }, reply: '你把书包抱在胸前，沿着墙根溜进了走廊。阳光打在脸上的一瞬间，你觉得自己做了这学期最对的一件事——只是那时你还没想到，代价会在后面几周里一件件送到你面前。' }
+          { text: '站起来，坦诚说出不成熟的想法', hint: '学识 +5 · 实践 +5 · 心态 +2', effects: { knowledge: 5, practice: 5, mood: 2 }, affinity: 4, reply: '你的声音起初有些发紧，后来越说越流畅。老师没有评价对错，只追问了一个更深的问题——这正是思考开始的地方。' },
+          { text: '先邀请同桌一起补充，再共同回答', hint: '人缘 +7 · 学识 +3', effects: { social: 7, knowledge: 3 }, affinity: 3, reply: '你们一人一句，竟拼出了完整的答案。同桌悄悄松了口气，下课后约你下次继续组队。' },
+          { text: '趁老师转身写板书，从后门溜出去', hint: '心态 +6 · 精力 +8 · 翘课会有连锁反应', effects: { mood: 6, energy: 8 }, affinity: 0, chain: { event: 'roll-call', delay: 1 }, reply: '你把书包抱在胸前，沿着墙根溜进了走廊。阳光打在脸上的一瞬间，你觉得自己做了这学期最对的一件事——只是那时你还没想到，代价会在后面几周里一件件送到你面前。' }
         ]
       },
       {
         id: 'cls-2', title: '小组汇报前夜', text: '明晚就是小组汇报，可负责整合的同学突然病倒了。群里的消息停在半小时前，所有人都在等一个站出来的人。',
         choices: [
-          { text: '接过整合工作，重新分配剩余任务', hint: '实践 +8 · 人缘 +4 · 精力 -14', effects: { practice: 8, social: 4, energy: -14 }, reply: '你把零散的稿件梳理成完整的逻辑线。第二天的汇报不算完美，但每个人都站在了自己该站的位置上。' },
-          { text: '连夜给每位组员做一对一辅导', hint: '人缘 +8 · 学识 +4 · 精力 -12', effects: { social: 8, knowledge: 4, energy: -12 }, reply: '你没有替任何人完成任务，只是帮他们理清了自己的部分。散会时，群里第一次刷起了“辛苦了”。' }
+          { text: '接过整合工作，重新分配剩余任务', hint: '实践 +8 · 人缘 +4 · 精力 -14', effects: { practice: 8, social: 4, energy: -14 }, affinity: 3, reply: '你把零散的稿件梳理成完整的逻辑线。第二天的汇报不算完美，但每个人都站在了自己该站的位置上。' },
+          { text: '连夜给每位组员做一对一辅导', hint: '人缘 +8 · 学识 +4 · 精力 -12', effects: { social: 8, knowledge: 4, energy: -12 }, affinity: 4, reply: '你没有替任何人完成任务，只是帮他们理清了自己的部分。散会时，群里第一次刷起了“辛苦了”。' }
         ]
       }
     ]
@@ -91,16 +91,16 @@ const EVENTS = {
       {
         id: 'lab-1', title: '第 17 次失败', text: '样机第 17 次在终点前停下。唐果趴在桌边：“要不算了吧？”窗外天色渐暗，距离提交作品只剩最后一天。',
         choices: [
-          { text: '重新检查日志，定位真正的故障', hint: '实践 +9 · 学识 +4 · 精力 -16', effects: { practice: 9, knowledge: 4, energy: -16 }, reply: '凌晨前，你们终于发现是一段被忽略的边界条件。小车冲过终点时，整个实验室都响起了欢呼。' },
-          { text: '分工协作，同时测试三种可能方案', hint: '实践 +6 · 人缘 +5 · 精力 -10', effects: { practice: 6, social: 5, energy: -10 }, reply: '你们把焦虑拆成任务，把任务分给彼此。不是每种尝试都有结果，但每一种都让答案更近。' },
-          { text: '暂停一小时，吃饱饭再回来', hint: '心态 +6 · 精力 +8 · 实践 +2', effects: { mood: 6, energy: 8, practice: 2 }, reply: '热腾腾的饭后，你们几乎立刻发现了问题。原来有时效率不是坚持不动，而是知道何时停下。' }
+          { text: '重新检查日志，定位真正的故障', hint: '实践 +9 · 学识 +4 · 精力 -16', effects: { practice: 9, knowledge: 4, energy: -16 }, affinity: 7, reply: '凌晨前，你们终于发现是一段被忽略的边界条件。小车冲过终点时，整个实验室都响起了欢呼。' },
+          { text: '分工协作，同时测试三种可能方案', hint: '实践 +6 · 人缘 +5 · 精力 -10', effects: { practice: 6, social: 5, energy: -10 }, affinity: 6, reply: '你们把焦虑拆成任务，把任务分给彼此。不是每种尝试都有结果，但每一种都让答案更近。' },
+          { text: '暂停一小时，吃饱饭再回来', hint: '心态 +6 · 精力 +8 · 实践 +2', effects: { mood: 6, energy: 8, practice: 2 }, affinity: 4, reply: '热腾腾的饭后，你们几乎立刻发现了问题。原来有时效率不是坚持不动，而是知道何时停下。' }
         ]
       },
       {
         id: 'lab-2', title: '开源社区的第一行代码', text: '唐果把屏幕转向你：“这个开源项目缺一个新手友好的小功能，很适合练手。敢不敢把你的名字写进贡献者名单？”',
         choices: [
-          { text: '接下任务，从读懂别人的代码开始', hint: '学识 +6 · 实践 +7 · 精力 -14', effects: { knowledge: 7, practice: 7, energy: -14 }, reply: '提交被合并的那个深夜，你盯着“Merged”看了很久。世界某个角落的陌生人，正在运行你写的代码。' },
-          { text: '先为项目补全中文文档与示例', hint: '学识 +6 · 人缘 +4 · 实践 +3', effects: { knowledge: 6, social: 4, practice: 3 }, reply: '清晰的文档让更多人得以入门。维护者给你留言：“好的文档和好的代码一样珍贵。”' }
+          { text: '接下任务，从读懂别人的代码开始', hint: '学识 +6 · 实践 +7 · 精力 -14', effects: { knowledge: 7, practice: 7, energy: -14 }, affinity: 7, reply: '提交被合并的那个深夜，你盯着“Merged”看了很久。世界某个角落的陌生人，正在运行你写的代码。' },
+          { text: '先为项目补全中文文档与示例', hint: '学识 +6 · 人缘 +4 · 实践 +3', effects: { knowledge: 6, social: 4, practice: 3 }, affinity: 5, reply: '清晰的文档让更多人得以入门。维护者给你留言：“好的文档和好的代码一样珍贵。”' }
         ]
       }
     ]
@@ -112,15 +112,15 @@ const EVENTS = {
       {
         id: 'can-1', title: '一张空出来的椅子', text: '午间食堂座无虚席。你端着餐盘寻找位置，看见阿岚独自坐在角落。她似乎不太适应新环境，餐盘里的饭几乎没动。',
         choices: [
-          { text: '主动坐到对面，从“什么好吃”聊起', hint: '人缘 +8 · 心态 +3', effects: { social: 8, mood: 3 }, reply: '从糖醋排骨聊到家乡，你们交换了联系方式。后来你才知道，那句“这里有人吗”，是她那天听到的最温暖的话。' },
-          { text: '帮她熟悉课程，分享一份校园攻略', hint: '人缘 +5 · 实践 +4', effects: { social: 5, practice: 4 }, reply: '你标出教学楼捷径、打印店和好吃的窗口。帮助别人复习生活，也让你重新认识了这座校园。' }
+          { text: '主动坐到对面，从“什么好吃”聊起', hint: '人缘 +8 · 心态 +3', effects: { social: 8, mood: 3 }, affinity: 7, reply: '从糖醋排骨聊到家乡，你们交换了联系方式。后来你才知道，那句“这里有人吗”，是她那天听到的最温暖的话。' },
+          { text: '帮她熟悉课程，分享一份校园攻略', hint: '人缘 +5 · 实践 +4', effects: { social: 5, practice: 4 }, affinity: 4, reply: '你标出教学楼捷径、打印店和好吃的窗口。帮助别人复习生活，也让你重新认识了这座校园。' }
         ]
       },
       {
         id: 'can-2', title: '食堂阿姨的秘密菜单', text: '打饭窗口的阿姨看你总是最晚来，悄悄招手：“同学，后厨在试新菜，缺个尝味道的人，来不来？”',
         choices: [
-          { text: '认真品尝，写下细致的改进建议', hint: '实践 +5 · 人缘 +5 · 心态 +2', effects: { practice: 5, social: 5, mood: 2 }, reply: '一周后，新菜挂上菜单，旁边多了一行小字：“感谢同学的建议”。阿姨每次见到你，都会多舀一勺。' },
-          { text: '挽起袖子，帮后厨度过晚高峰', hint: '体魄 +5 · 实践 +6 · 精力 -10', effects: { fitness: 5, practice: 6, energy: -10 }, reply: '你第一次知道一份餐要经历多少双手。收工时阿姨塞给你一个热乎的烧饼：“好孩子，以后常来。”' }
+          { text: '认真品尝，写下细致的改进建议', hint: '实践 +5 · 人缘 +5 · 心态 +2', effects: { practice: 5, social: 5, mood: 2 }, affinity: 2, reply: '一周后，新菜挂上菜单，旁边多了一行小字：“感谢同学的建议”。阿姨每次见到你，都会多舀一勺。' },
+          { text: '挽起袖子，帮后厨度过晚高峰', hint: '体魄 +5 · 实践 +6 · 精力 -10', effects: { fitness: 5, practice: 6, energy: -10 }, affinity: 2, reply: '你第一次知道一份餐要经历多少双手。收工时阿姨塞给你一个热乎的烧饼：“好孩子，以后常来。”' }
         ]
       }
     ]
@@ -132,15 +132,15 @@ const EVENTS = {
       {
         id: 'dor-1', title: '凌晨一点的卧谈会', text: '熄灯后，宋小满忽然问：“你们觉得，毕业后的我们会在哪里？”黑暗里，没人急着回答。走廊尽头的灯还亮着。',
         choices: [
-          { text: '坦诚聊聊自己的迷茫与期待', hint: '心态 +8 · 人缘 +4', effects: { mood: 8, social: 4 }, reply: '你们说起害怕的事，也说起小小的梦想。迷茫没有消失，但被说出口以后，似乎不再那么沉重。' },
-          { text: '一起制定一个能实现的学期计划', hint: '学识 +4 · 实践 +6 · 心态 +2', effects: { knowledge: 4, practice: 6, mood: 2 }, reply: '你们没有写下宏大的目标，只约定早睡、运动和每周读完一本书。真正改变生活的，往往就是这样的小事。' }
+          { text: '坦诚聊聊自己的迷茫与期待', hint: '心态 +8 · 人缘 +4', effects: { mood: 8, social: 4 }, affinity: 7, reply: '你们说起害怕的事，也说起小小的梦想。迷茫没有消失，但被说出口以后，似乎不再那么沉重。' },
+          { text: '一起制定一个能实现的学期计划', hint: '学识 +4 · 实践 +6 · 心态 +2', effects: { knowledge: 4, practice: 6, mood: 2 }, affinity: 6, reply: '你们没有写下宏大的目标，只约定早睡、运动和每周读完一本书。真正改变生活的，往往就是这样的小事。' }
         ]
       },
       {
         id: 'dor-2', title: '室友生病的那个雨夜', text: '暴雨敲打着窗户，宋小满忽然发起高烧。外卖停运，校医院在两公里外，宿舍楼下的积水已经没过了台阶。',
         choices: [
-          { text: '背起她，蹚着水送去校医院', hint: '体魄 +6 · 人缘 +6 · 精力 -14', effects: { fitness: 6, social: 6, energy: -14 }, reply: '输液室的灯很白，她睡着前含糊地说了句“有你真好”。回程时雨停了，你浑身湿透，心里却暖的。' },
-          { text: '联系宿管与同学，分工接力送医', hint: '人缘 +7 · 实践 +5 · 精力 -8', effects: { social: 7, practice: 5, energy: -8 }, reply: '有人找车，有人带药，有人垫付费用。那一夜你明白了，所谓靠谱，是懂得把事交给对的人。' }
+          { text: '背起她，蹚着水送去校医院', hint: '体魄 +6 · 人缘 +6 · 精力 -14', effects: { fitness: 6, social: 6, energy: -14 }, affinity: 8, reply: '输液室的灯很白，她睡着前含糊地说了句“有你真好”。回程时雨停了，你浑身湿透，心里却暖的。' },
+          { text: '联系宿管与同学，分工接力送医', hint: '人缘 +7 · 实践 +5 · 精力 -8', effects: { social: 7, practice: 5, energy: -8 }, affinity: 6, reply: '有人找车，有人带药，有人垫付费用。那一夜你明白了，所谓靠谱，是懂得把事交给对的人。' }
         ]
       }
     ]
@@ -152,16 +152,16 @@ const EVENTS = {
       {
         id: 'gym-1', title: '最后一圈', text: '跑到最后一圈，你的呼吸已经乱了。陆教练放慢脚步跟在旁边：“别盯着终点，先找到你自己的节奏。”',
         choices: [
-          { text: '调整呼吸，坚持完成最后一圈', hint: '体魄 +9 · 心态 +3 · 精力 -14', effects: { fitness: 9, mood: 3, energy: -14 }, reply: '冲过终点时，你没有快过任何人，却超过了刚才想放弃的自己。晚霞落在跑道上，像一枚温柔的奖牌。' },
-          { text: '和新认识的同学结伴慢跑', hint: '体魄 +5 · 人缘 +5 · 精力 -8', effects: { fitness: 5, social: 5, energy: -8 }, reply: '你们聊配速，也聊最近听的歌。原本漫长的跑道，因为有人并肩而变短了。' },
-          { text: '量力而行，改为拉伸和散步', hint: '体魄 +4 · 心态 +5 · 精力 +4', effects: { fitness: 4, mood: 5, energy: 4 }, reply: '你学会听见身体的声音。坚持并不总是咬牙向前，也可以是长久而温和地照顾自己。' }
+          { text: '调整呼吸，坚持完成最后一圈', hint: '体魄 +9 · 心态 +3 · 精力 -14', effects: { fitness: 9, mood: 3, energy: -14 }, affinity: 4, reply: '冲过终点时，你没有快过任何人，却超过了刚才想放弃的自己。晚霞落在跑道上，像一枚温柔的奖牌。' },
+          { text: '和新认识的同学结伴慢跑', hint: '体魄 +5 · 人缘 +5 · 精力 -8', effects: { fitness: 5, social: 5, energy: -8 }, affinity: 3, reply: '你们聊配速，也聊最近听的歌。原本漫长的跑道，因为有人并肩而变短了。' },
+          { text: '量力而行，改为拉伸和散步', hint: '体魄 +4 · 心态 +5 · 精力 +4', effects: { fitness: 4, mood: 5, energy: 4 }, affinity: 2, reply: '你学会听见身体的声音。坚持并不总是咬牙向前，也可以是长久而温和地照顾自己。' }
         ]
       },
       {
         id: 'gym-2', title: '校运会替补席', text: '校运会接力赛前十分钟，主力队员突然抽筋。陆教练看向你：“替补也是队员。上吗？”看台上的喧闹声一阵高过一阵。',
         choices: [
-          { text: '站上跑道，拼尽全力跑完这一棒', hint: '体魄 +8 · 心态 +5 · 精力 -16', effects: { fitness: 8, mood: 5, energy: -16 }, reply: '你们没有拿到名次，但冲线时全队的欢呼比冠军还响。陆教练拍拍你的肩：“这就是体育。”' },
-          { text: '退居后勤，保障全队状态', hint: '人缘 +6 · 实践 +4 · 心态 +2', effects: { social: 6, practice: 4, mood: 2 }, reply: '水、毛巾、号码布、加油声，你把每件小事都做到位。领奖台上，队友把你也拉进了合影。' }
+          { text: '站上跑道，拼尽全力跑完这一棒', hint: '体魄 +8 · 心态 +5 · 精力 -16', effects: { fitness: 8, mood: 5, energy: -16 }, affinity: 5, reply: '你们没有拿到名次，但冲线时全队的欢呼比冠军还响。陆教练拍拍你的肩：“这就是体育。”' },
+          { text: '退居后勤，保障全队状态', hint: '人缘 +6 · 实践 +4 · 心态 +2', effects: { social: 6, practice: 4, mood: 2 }, affinity: 3, reply: '水、毛巾、号码布、加油声，你把每件小事都做到位。领奖台上，队友把你也拉进了合影。' }
         ]
       }
     ]
@@ -173,15 +173,15 @@ const EVENTS = {
       {
         id: 'clu-1', title: '迎新晚会救场计划', text: '晚会开始前一小时，设备突然出现故障。顾星野抱着一摞流程表冲进来：“现在缺一个能协调大家的人，你愿意试试吗？”',
         choices: [
-          { text: '接下协调工作，逐项确认备选方案', hint: '实践 +8 · 人缘 +5 · 精力 -12', effects: { practice: 8, social: 5, energy: -12 }, reply: '灯光重新亮起时，没人知道后台经历了什么。你站在侧幕旁，第一次感受到“被需要”也是一种成长。' },
-          { text: '发挥创意，把等待变成观众互动', hint: '人缘 +7 · 心态 +4 · 实践 +3', effects: { social: 7, mood: 4, practice: 3 }, reply: '一个即兴小游戏让等待变成欢笑。意外没有被完全消灭，却被你们变成了晚会最特别的记忆。' }
+          { text: '接下协调工作，逐项确认备选方案', hint: '实践 +8 · 人缘 +5 · 精力 -12', effects: { practice: 8, social: 5, energy: -12 }, affinity: 8, reply: '灯光重新亮起时，没人知道后台经历了什么。你站在侧幕旁，第一次感受到“被需要”也是一种成长。' },
+          { text: '发挥创意，把等待变成观众互动', hint: '人缘 +7 · 心态 +4 · 实践 +3', effects: { social: 7, mood: 4, practice: 3 }, affinity: 6, reply: '一个即兴小游戏让等待变成欢笑。意外没有被完全消灭，却被你们变成了晚会最特别的记忆。' }
         ]
       },
       {
         id: 'clu-2', title: '只属于我们的毕业歌', text: '社团计划为毕业季写一首原创歌。顾星野把歌词本递给你：“旋律有了，就差一段真正属于我们的词。”',
         choices: [
-          { text: '写下这几年真实的校园记忆', hint: '心态 +6 · 人缘 +6 · 实践 +3', effects: { mood: 6, social: 6, practice: 3 }, reply: '首演那晚，唱到“湖畔的灯一盏盏熄灭”时，台下很多人悄悄红了眼眶。原来真诚永远是最好的歌词。' },
-          { text: '负责编曲录制，把旋律做到完美', hint: '实践 +8 · 学识 +4 · 精力 -12', effects: { practice: 8, knowledge: 4, energy: -12 }, reply: '你逐轨调整每一个细节。成品放出时，评论区刷满了“这是我们学校的声音”。' }
+          { text: '写下这几年真实的校园记忆', hint: '心态 +6 · 人缘 +6 · 实践 +3', effects: { mood: 6, social: 6, practice: 3 }, affinity: 8, reply: '首演那晚，唱到“湖畔的灯一盏盏熄灭”时，台下很多人悄悄红了眼眶。原来真诚永远是最好的歌词。' },
+          { text: '负责编曲录制，把旋律做到完美', hint: '实践 +8 · 学识 +4 · 精力 -12', effects: { practice: 8, knowledge: 4, energy: -12 }, affinity: 6, reply: '你逐轨调整每一个细节。成品放出时，评论区刷满了“这是我们学校的声音”。' }
         ]
       }
     ]
@@ -193,15 +193,15 @@ const EVENTS = {
       {
         id: 'lake-1', title: '湖心岛的一封慢信', text: '你在长椅缝里发现一封没有署名的信：“亲爱的新同学，不必急着成为谁。大学不是一张标准答卷，而是一段允许试错的路。”',
         choices: [
-          { text: '给学期结束的自己写一封回信', hint: '心态 +8 · 学识 +2', effects: { mood: 8, knowledge: 2 }, reply: '你写下此刻的期待，也写下对自己的宽容。信封投入邮筒时，未来仿佛不再那么遥远。' },
-          { text: '沿湖走一圈，认真看看这座校园', hint: '体魄 +4 · 心态 +5 · 精力 +5', effects: { fitness: 4, mood: 5, energy: 5 }, reply: '你记住了风穿过柳树的方向，也记住了此刻轻松的心情。熟悉一个地方，是从愿意为它停留开始。' }
+          { text: '给学期结束的自己写一封回信', hint: '心态 +8 · 学识 +2', effects: { mood: 8, knowledge: 2 }, affinity: 3, reply: '你写下此刻的期待，也写下对自己的宽容。信封投入邮筒时，未来仿佛不再那么遥远。' },
+          { text: '沿湖走一圈，认真看看这座校园', hint: '体魄 +4 · 心态 +5 · 精力 +5', effects: { fitness: 4, mood: 5, energy: 5 }, affinity: 2, reply: '你记住了风穿过柳树的方向，也记住了此刻轻松的心情。熟悉一个地方，是从愿意为它停留开始。' }
         ]
       },
       {
         id: 'lake-2', title: '毕业季的天台约定', text: '大四的夏夜，你和朋友们坐在湖边看星星。有人提议：“十年后的今天，我们回到这里，看看彼此变成了什么样。”',
         choices: [
-          { text: '郑重许下约定，并写下来埋在老地方', hint: '心态 +7 · 人缘 +6', effects: { mood: 7, social: 6 }, reply: '铁盒埋进湖畔的泥土里，装着每个人的心愿。无论十年后身在何处，这个夏夜都会替你们记得。' },
-          { text: '什么都不说，安静记住这一刻', hint: '心态 +9 · 精力 +6', effects: { mood: 9, energy: 9 }, reply: '有些时刻不需要誓言。湖水、星光和身边的人，已经足够成为一生的珍藏。' }
+          { text: '郑重许下约定，并写下来埋在老地方', hint: '心态 +7 · 人缘 +6', effects: { mood: 7, social: 6 }, affinity: 4, reply: '铁盒埋进湖畔的泥土里，装着每个人的心愿。无论十年后身在何处，这个夏夜都会替你们记得。' },
+          { text: '什么都不说，安静记住这一刻', hint: '心态 +9 · 精力 +6', effects: { mood: 9, energy: 9 }, affinity: 3, reply: '有些时刻不需要誓言。湖水、星光和身边的人，已经足够成为一生的珍藏。' }
         ]
       }
     ]
@@ -224,6 +224,7 @@ const ENDINGS = [
   { id: 'leader', title: '让每个人发光的人', tag: '学生领袖', text: '四年里，你从人群中的倾听者变成了连接每个人的人。毕业典礼上，你作为学生代表发言。掌声响起时，你知道自己真正想守护的是什么。', color: '#a57b9c' },
   { id: 'maker', title: '把想法变成现实的人', tag: '创新实践', text: '四年里，你把一个又一个想法变成了真实的作品。毕业展上，你的项目前围满了人。那些失败的深夜，此刻都成了勋章。', color: '#5b9291' },
   { id: 'sunshine', title: '认真生活的追光者', tag: '温暖人生', text: '四年里，你学会了努力，也学会了休息；学会了向前，也学会了照顾身边的人。毕业照里，你的笑容和四年前一样明亮。', color: '#d18d69' },
+  { id: 'beloved', title: '被很多人惦记的人', tag: '众望所归', text: '四年过去，你记得每个人的名字，也记得谁在等你。毕业那天的留言板上写满了名字——都是来找你的。那一刻你才明白，被人惦记着长大，是一件很幸福的事。', color: '#c96a7a' },
   { id: 'ordinary', title: '正在生长的普通大人', tag: '未来可期', text: '四年过去，你没有成为最耀眼的人，却认真走过了每一天。学位帽抛向天空的那一刻，你知道：人生才刚刚开始。', color: '#7d9275' }
 ];
 
@@ -267,17 +268,17 @@ const REQUESTS = [
     text: '周予安敲开自习室的玻璃门，手里抱着一摞刚打印出来的文献：“这周的读书会临时缺一个人，我第一个想到你。要是有空的话……”他说话时有点不好意思，但你注意到那摞文献已经分好了两份。',
     requires: { affinity: 0, semester: 1 },
     choices: [
-      { text: '答应下来，顺手帮他把文献索引也整理了', reply: '你们在空教室待到很晚。讨论结束后他把最后一篇综述递给你：“下周的分享，你来做吧。”', effects: { knowledge: 5, social: 4, energy: -8 }, affinity: 8 },
-      { text: '这周实在排不开，改天再说', reply: '他点点头，把文献放回书包：“没事，你忙你的。”走的时候他回头补了一句“那也挺好的”，语气轻得像怕你听出别的意思。', effects: { mood: -3 }, affinity: -5 }
+      { text: '答应下来，顺手帮他把文献索引也整理了', reply: '你们在空教室待到很晚。讨论结束后他把最后一篇综述递给你：“下周的分享，你来做吧。”', effects: { knowledge: 5, social: 4, energy: -8 }, affinity: 10 },
+      { text: '这周实在排不开，改天再说', reply: '他点点头，把文献放回书包：“没事，你忙你的。”走的时候他回头补了一句“那也挺好的”，语气轻得像怕你听出别的意思。', effects: { mood: -3 }, affinity: -6 }
     ]
   },
   {
     id: 'req-npc1-b', npc: 'npc1', title: '旧书该有个去处了',
     text: '周予安在旧书箱前蹲了很久，翻出一本缺了封面的册子：“修复室那边在找懂行的人搭把手。我想到了你——你上次补页的手，稳。”',
-    requires: { affinity: 30, semester: 3 },
+    requires: { affinity: 20, semester: 3 },
     choices: [
-      { text: '答应他，去修复室搭把手', reply: '旧纸的气味混着浆糊的清冽。你埋头修了整整两个周末，周予安每次都在旁边递工具。你们没怎么说话，但那摞书又厚了一指。', effects: { practice: 6, knowledge: 4, mood: 3, energy: -10 }, affinity: 10 },
-      { text: '最近手头太乱，先不接了', reply: '他把册子放回箱子里，合上盖子时比平时用力一点。“理解，理解。”他说。那之后的好几天，他都没再找你。', effects: { mood: -2 }, affinity: -6 }
+      { text: '答应他，去修复室搭把手', reply: '旧纸的气味混着浆糊的清冽。你埋头修了整整两个周末，周予安每次都在旁边递工具。你们没怎么说话，但那摞书又厚了一指。', effects: { practice: 6, knowledge: 4, mood: 3, energy: -10 }, affinity: 18 },
+      { text: '最近手头太乱，先不接了', reply: '他把册子放回箱子里，合上盖子时比平时用力一点。“理解，理解。”他说。那之后的好几天，他都没再找你。', effects: { mood: -2 }, affinity: -8 }
     ]
   },
   {
@@ -285,17 +286,17 @@ const REQUESTS = [
     text: '唐果半夜十二点发来消息，附了一张示波器的照片：“车能跑了，但刹车那段老抖。明天就是最后一次调试，求你，来不来？不来我也自己调，就是可能调不出来。”',
     requires: { affinity: 0, semester: 2 },
     choices: [
-      { text: '去，熬这一宿', reply: '凌晨四点，终于刹住了。唐果瘫在椅子上，忽然跳起来抱住你：“成了！明年一定要一起上场。”', effects: { practice: 7, energy: -14 }, affinity: 9 },
-      { text: '太晚了，明天还有早课', reply: '他没有多说，只回了个“好的”。第二天路过实验楼，你看见他一个人抱着示波器进去，背影比平时小一号。', effects: { mood: -4 }, affinity: -6 }
+      { text: '去，熬这一宿', reply: '凌晨四点，终于刹住了。唐果瘫在椅子上，忽然跳起来抱住你：“成了！明年一定要一起上场。”', effects: { practice: 7, energy: -14 }, affinity: 11 },
+      { text: '太晚了，明天还有早课', reply: '他没有多说，只回了个“好的”。第二天路过实验楼，你看见他一个人抱着示波器进去，背影比平时小一号。', effects: { mood: -4 }, affinity: -7 }
     ]
   },
   {
     id: 'req-npc3-b', npc: 'npc3', title: '想请你当一次答辩评委',
     text: '唐果把评委表推到你面前，指了指空着的那一格：“社里的评委都是熟人，我不想让他们手下留情。你来，你不会放过我。”',
-    requires: { affinity: 30, semester: 4 },
+    requires: { affinity: 20, semester: 4 },
     choices: [
-      { text: '答应他，认真问每一个问题', reply: '你的第三个问题让他卡了整整十秒。答辩结束后他长出一口气：“谢了。下次换我问别人。”', effects: { practice: 6, social: 5, knowledge: 3 }, affinity: 10 },
-      { text: '自己也是学生，当评委不合适', reply: '他有点意外，随即把表收回去：“那也对。”接下来一整天，他都没再提这件事。', effects: { mood: -3 }, affinity: -7 }
+      { text: '答应他，认真问每一个问题', reply: '你的第三个问题让他卡了整整十秒。答辩结束后他长出一口气：“谢了。下次换我问别人。”', effects: { practice: 6, social: 5, knowledge: 3 }, affinity: 19 },
+      { text: '自己也是学生，当评委不合适', reply: '他有点意外，随即把表收回去：“那也对。”接下来一整天，他都没再提这件事。', effects: { mood: -3 }, affinity: -9 }
     ]
   },
   {
@@ -303,17 +304,17 @@ const REQUESTS = [
     text: '阿岚在教学楼门口站了很久，看见你才小跑过来：“我听说这个讲座要提前占位……我可以站你旁边吗？我怕一个人进去会不知道该坐在哪。”',
     requires: { affinity: 0, semester: 1 },
     choices: [
-      { text: '带她一起进去，帮她占了个好位置', reply: '讲座结束后她说了整整十分钟她听懂的部分。你注意到她比刚转来时话多了很多。', effects: { social: 6, mood: 4 }, affinity: 9 },
-      { text: '你先进去，她可以自己找位子', reply: '她往后退了半步，说了声“没事”，自己找了个角落坐下。你进场时，她正盯着手机屏幕。', effects: { mood: -2 }, affinity: -6 }
+      { text: '带她一起进去，帮她占了个好位置', reply: '讲座结束后她说了整整十分钟她听懂的部分。你注意到她比刚转来时话多了很多。', effects: { social: 6, mood: 4 }, affinity: 11 },
+      { text: '你先进去，她可以自己找位子', reply: '她往后退了半步，说了声“没事”，自己找了个角落坐下。你进场时，她正盯着手机屏幕。', effects: { mood: -2 }, affinity: -7 }
     ]
   },
   {
     id: 'req-npc4-b', npc: 'npc4', title: '可以陪我去面试吗',
     text: '阿岚攥着简历站在宿舍楼下，手心捏出了折痕：“下午的面试……我想找个人在外面等我。面试完告诉我结果就好，别的不用说。”',
-    requires: { affinity: 30, semester: 3 },
+    requires: { affinity: 20, semester: 3 },
     choices: [
-      { text: '陪她去，在外面等她出来', reply: '她出来时脸是红的，把水递给你才发现自己一直在抖。她拿到实习 offer 的消息是晚上十一点发来的，只有一个字：“谢。”', effects: { social: 7, practice: 4, mood: 4, energy: -8 }, affinity: 11 },
-      { text: '那天你有事，实在陪不了', reply: '她说“没事的”，然后自己去了。晚上她发来面试通过的截图，多打了一行：“谢谢你说的加油。”但你记得自己并没有说过。', effects: { mood: -4 }, affinity: -8 }
+      { text: '陪她去，在外面等她出来', reply: '她出来时脸是红的，把水递给你才发现自己一直在抖。她拿到实习 offer 的消息是晚上十一点发来的，只有一个字：“谢。”', effects: { social: 7, practice: 4, mood: 4, energy: -8 }, affinity: 20 },
+      { text: '那天你有事，实在陪不了', reply: '她说“没事的”，然后自己去了。晚上她发来面试通过的截图，多打了一行：“谢谢你说的加油。”但你记得自己并没有说过。', effects: { mood: -4 }, affinity: -10 }
     ]
   },
   {
@@ -321,17 +322,17 @@ const REQUESTS = [
     text: '宋小满把书包往桌上一放，压低声音：“阶梯教室只剩最后一排了，你先去占座，我去买瓶水，马上回来！”说完人已经跑出了门。',
     requires: { affinity: 0, semester: 1 },
     choices: [
-      { text: '占好座，等她回来', reply: '她回来时水洒了半瓶，笑着把纸巾递给你：“谢啦，我欠你一顿。”这顿饭后来真的吃了，就在食堂二楼。', effects: { social: 5, mood: 3 }, affinity: 7 },
-      { text: '位置留给别人了，你坐到了后排', reply: '她回来的时候在门口愣了两秒，然后若无其事地坐到最后一排。下课你们谁都没提这件事。', effects: { mood: -1 }, affinity: -4 }
+      { text: '占好座，等她回来', reply: '她回来时水洒了半瓶，笑着把纸巾递给你：“谢啦，我欠你一顿。”这顿饭后来真的吃了，就在食堂二楼。', effects: { social: 5, mood: 3 }, affinity: 9 },
+      { text: '位置留给别人了，你坐到了后排', reply: '她回来的时候在门口愣了两秒，然后若无其事地坐到最后一排。下课你们谁都没提这件事。', effects: { mood: -1 }, affinity: -6 }
     ]
   },
   {
     id: 'req-npc5-b', npc: 'npc5', title: '这周末，回不回老家？',
     text: '熄灯前的卧谈会，宋小满忽然问：“你周末回老家吗？我妈问我学校的事，我一张嘴就‘还行’……其实我也不知道该怎么讲。你要是也回去，我可以跟我一起想想怎么说。”',
-    requires: { affinity: 20, semester: 2 },
+    requires: { affinity: 15, semester: 2 },
     choices: [
-      { text: '陪她一起想，认真聊了整晚', reply: '你们轮流说着说着就天亮了。她说：“原来不是我不知道怎么讲，是我没敢真的讲。”', effects: { mood: 6, social: 4 }, affinity: 8 },
-      { text: '你说你也还没想好', reply: '“那算了。”她翻了个身。宿舍安静下来之后，你听见对面床铺轻微的翻身声，一整晚。', effects: { mood: -2 }, affinity: -5 }
+      { text: '陪她一起想，认真聊了整晚', reply: '你们轮流说着说着就天亮了。她说：“原来不是我不知道怎么讲，是我没敢真的讲。”', effects: { mood: 6, social: 4 }, affinity: 16 },
+      { text: '你说你也还没想好', reply: '“那算了。”她翻了个身。宿舍安静下来之后，你听见对面床铺轻微的翻身声，一整晚。', effects: { mood: -2 }, affinity: -8 }
     ]
   },
   {
@@ -339,17 +340,17 @@ const REQUESTS = [
     text: '顾星野把流程表卷成筒敲了敲桌面：“节目单上有一个空位，原本的主角家里有事来不了。我不想随便拉个人凑数——你来，这台戏你撑得住。”',
     requires: { affinity: 0, semester: 2 },
     choices: [
-      { text: '接下这个角色，把整台节目扛下来', reply: '彩排到深夜，散场时后台只剩你们两个人和一地荧光棒。他说：“我就知道没找错人。”', effects: { practice: 6, social: 5, energy: -10 }, affinity: 9 },
-      { text: '推掉这个位置，你不适合站那种舞台', reply: '他点点头，把流程表上的名字划掉，换了个不相干的人。“也行，”他说，“反正总得有人上。”', effects: { mood: -3 }, affinity: -5 }
+      { text: '接下这个角色，把整台节目扛下来', reply: '彩排到深夜，散场时后台只剩你们两个人和一地荧光棒。他说：“我就知道没找错人。”', effects: { practice: 6, social: 5, energy: -10 }, affinity: 11 },
+      { text: '推掉这个位置，你不适合站那种舞台', reply: '他点点头，把流程表上的名字划掉，换了个不相干的人。“也行，”他说，“反正总得有人上。”', effects: { mood: -3 }, affinity: -7 }
     ]
   },
   {
     id: 'req-npc7-b', npc: 'npc7', title: '学生会换届，想推荐你',
     text: '顾星野把一份竞选表推过来，笔已经拧开了：“换届名单上我想写你的名字。不是因为我需要一个能干的帮手——是因为这四年的事，我看着你一件一件做成过。”',
-    requires: { affinity: 40, semester: 4 },
+    requires: { affinity: 30, semester: 4 },
     choices: [
-      { text: '在竞选表上签下自己的名字', reply: '接下来一个月，你学会了怎么在会议里推进事情，也学会了怎么在失败之后不下台。那年你们拿下了社团年度评选。', effects: { social: 8, practice: 5, mood: 4, energy: -12 }, affinity: 12 },
-      { text: '你只想当个普通的同学', reply: '他把笔盖盖好，点了点头：“也好，你本来就该做你自己。”可那之后，他再没提过类似的话。', effects: { mood: -4 }, affinity: -8 }
+      { text: '在竞选表上签下自己的名字', reply: '接下来一个月，你学会了怎么在会议里推进事情，也学会了怎么在失败之后不下台。那年你们拿下了社团年度评选。', effects: { social: 8, practice: 5, mood: 4, energy: -12 }, affinity: 22 },
+      { text: '你只想当个普通的同学', reply: '他把笔盖盖好，点了点头：“也好，你本来就该做你自己。”可那之后，他再没提过类似的话。', effects: { mood: -4 }, affinity: -10 }
     ]
   }
 ];
@@ -1144,11 +1145,17 @@ module.exports = { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, HIDDEN_ACHIEVEMENTS, ev
 
 };
 modules['core'] = function(module, exports, require) {
-const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, affinityTier, getExamQuestions, semesterLabel } = require('content');
+const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, AFFINITY_TIERS, affinityTier, getExamQuestions, semesterLabel } = require('content');
 const { createRng, decodeSeed, encodeSeed } = require('random');
 const { evaluateAchievements, achievementById } = require('achievements');
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
+
+// 「众望所归」结局的判定口径：关系总分 × 权重，且至少要和这么多个人处出关系
+const BELOVED_WEIGHT = 1.2;
+const BELOVED_MIN_TIES = 3;
+// 每个人的好感最多按「挚友」这一档计入总分：死磕一个人不算众望所归
+const BELOVED_CAP = AFFINITY_TIERS[0].min;
 
 // 期末考单题限时（毫秒）：考试卡倒计时与超时判错共用
 const EXAM_QUESTION_MS = 30000;
@@ -1239,6 +1246,7 @@ class GameCore {
     this.seedCode = resolveSeedCode(opts.seedCode);  // 本局的种子码：同码必然复现同一局
     this.seed = decodeSeed(this.seedCode);
     this.rng = createRng(this.seed);
+    this.timeline = [];         // 人生轨迹：结局页那条四年时间轴的素材
 
     // ===== 周目继承 =====
     this.playthrough = Math.max(1, Math.floor(opts.playthrough || 1));
@@ -1252,6 +1260,7 @@ class GameCore {
     this.totalHiddenQuests = Object.keys(HIDDEN_EVENTS).reduce((sum, scene) => sum + HIDDEN_EVENTS[scene].length, 0);
 
     if (opts.legacyId) this.applyLegacy(opts.legacyId);
+    this.markTimeline('start', '你踏进了青梧大学', `${this.character.name} · 种子 ${this.seedCode}`, 'start');
   }
 
   get semesterName() { return semesterLabel(this.semester); }
@@ -1521,13 +1530,71 @@ class GameCore {
   affinityTierOf(npcId) { return affinityTier(this.affinityOf(npcId)); }
   npcOfScene(sceneId) { return NPCS.find(n => n.event === sceneId) || null; }
 
+  // 记下一个转折点：结局页的四年时间轴靠它
+  markTimeline(type, title, detail = '', tone = 'plain') {
+    this.timeline.push({
+      type, title, detail, tone,
+      semester: this.semester,
+      week: Math.min(this.week, this.weeksPerSemester),
+      absoluteWeek: this.absoluteWeek
+    });
+  }
+
+  // 关系总览：结局判定和结算面板都要用
+  affinitySummary() {
+    const values = NPCS.map(npc => this.affinityOf(npc.id));
+    const met = values.filter(value => value !== 0).length;
+    const raw = values.reduce((sum, value) => sum + value, 0);
+    return {
+      // 计入结局的总分：每个人最多按「挚友」这一档算
+      total: values.reduce((sum, value) => sum + Math.min(value, BELOVED_CAP), 0),
+      met,
+      average: met ? Math.round(raw / met) : 0,
+      close: values.filter(value => value >= 30).length,     // 亲近及以上
+      devoted: values.filter(value => value >= 50).length     // 挚友
+    };
+  }
+
+  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔
+  applyAffinityDelta(npcId, delta) {
+    const before = this.affinityTierOf(npcId).name;
+    this.affinity[npcId] = (this.affinity[npcId] || 0) + delta;
+    const total = this.affinityOf(npcId);
+    const tier = affinityTier(total);
+    if (tier.name !== before) {
+      this.markTimeline('affinity', `和${this.npcName(npcId)}的关系${delta >= 0 ? '更进了一步' : '淡了下去'}`, `${total} · ${tier.name}`, delta >= 0 ? 'warm' : 'cold');
+    }
+    return { npc: npcId, name: this.npcName(npcId), delta, total, tier };
+  }
+
+  // 场景任务带的好感：记到这个场景的主角身上（重温时和属性收益一起递减）
+  applySceneAffinity(npc, choice, factor = 1) {
+    if (!npc || !choice || !choice.affinity) return null;
+    const delta = Math.round(choice.affinity * factor);
+    if (!delta) return null;
+    return this.applyAffinityDelta(npc.id, delta);
+  }
+
+  // 某个选项在当前进度下能拿到多少好感（选项提示用）
+  affinityPreview(sceneId, questIndex, choiceIndex) {
+    const quest = this.questAt(sceneId, questIndex);
+    const choice = quest && quest.choices && quest.choices[choiceIndex];
+    if (!choice || !choice.affinity) return 0;
+    const key = `${sceneId}:${questIndex}`;
+    const factor = (this.visited[key] || 0) > 0 ? 0.4 : 1;
+    return Math.round(choice.affinity * factor);
+  }
+
   // 统一结算属性/精力，角色特长与好感度加成都收在这里
   applyEffects(effects, options = {}) {
     const { sceneId = null, factor = 1, npcId = null } = options;
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
-      if (key !== 'energy') value = Math.max(1, Math.round(value * factor));
+      // 正收益至少给 1（重温衰减后别变成 0，白点一次）；
+      // 负数照扣——拒绝一个请求的代价不能被抹成 +1
+      if (key !== 'energy' && value > 0) value = Math.max(1, Math.round(value * factor));
+      else if (key !== 'energy') value = Math.round(value * factor);
       if (key === 'knowledge' && this.character.id === 'chen' && value > 0 && sceneId && ['library', 'classroom', 'lab'].includes(sceneId)) value += 2;
       if (key === 'social' && this.character.id === 'lin' && value > 0) value += 1;
       // 关系维护到位时，和这个人有关的行动收益更高
@@ -1558,6 +1625,8 @@ class GameCore {
     this.requests = this.requests.filter(item => {
       if (this.absoluteWeek - item.since < this.requestPatience) return true;
       this.affinity[item.npc] = (this.affinity[item.npc] || 0) - 4;
+      // 人已经走了，这份请求不会再上门一次
+      if (!this.resolvedRequests.includes(item.id)) this.resolvedRequests.push(item.id);
       this.log.unshift(`有人等了你很久，最后还是走了。`);
       return false;
     });
@@ -1597,19 +1666,20 @@ class GameCore {
     if (!choice) return null;
     const applied = this.applyEffects(choice.effects, { npcId: item.npc });
     const delta = choice.affinity || 0;
-    this.affinity[item.npc] = (this.affinity[item.npc] || 0) + delta;
+    const relation = this.applyAffinityDelta(item.npc, delta);
     this.requests.splice(this.requests.indexOf(item), 1);
     this.resolvedRequests.push(requestId);
-    const total = this.affinityOf(item.npc);
-    const name = this.npcName(item.npc);
-    this.log.unshift(`你${delta >= 0 ? '答应' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
+    const total = relation.total;
+    const name = relation.name;
+    this.log.unshift(`你${delta >= 0 ? '答应了' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
+    this.markTimeline('request', `你${delta >= 0 ? '答应了' : '拒绝了'}${name}的请求`, def.title, delta >= 0 ? 'warm' : 'cold');
     this.pushLog({
       type: 'request', title: def.title, sceneName: name, speaker: name,
       choice: choice.text, effects: applied, tags: effectTags(applied),
       affinity: { npc: item.npc, name, delta, total, accepted: delta > 0 },
       note: delta >= 0 ? '答应下来，关系往前走了一步。' : '拒绝也会被记住，关系往后退了一步。'
     });
-    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: affinityTier(total), accepted: delta > 0 };
+    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: relation.tier, accepted: delta > 0 };
   }
 
   npcName(npcId) {
@@ -1645,6 +1715,7 @@ class GameCore {
         // 因果闭环：回头给当初那个选择补上「它后来引发了什么」
         this.markConsequenceFired(entry.origin, entry.eventId, this.absoluteWeek);
         const def = CHAIN_EVENTS[entry.eventId];
+        if (def) this.markTimeline('chain', def.title, `${def.speaker} · ${def.place}`, 'chain');
         if (def && def.next) this.scheduleTrigger(def.next, def.nextDelay || 2, entry.origin);
       });
     }
@@ -1728,12 +1799,15 @@ class GameCore {
     const factor = repeat ? 0.4 : 1;
     const npc = this.npcOfScene(sceneId);
     const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
+    // 和这个人共处的日常，也算进关系里
+    const relation = this.applySceneAffinity(npc, choice, factor);
     if (this.character.id === 'su' && !this.visited[key]) this.stats.mood = clamp(this.stats.mood + 2);
     if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
     this.visited[key] = (this.visited[key] || 0) + 1;
     if (!this.completed.includes(key)) this.completed.push(key);
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
+    if (relation) this.log.unshift(`和${relation.name}更近了一步（好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}，当前 ${relation.total} · ${relation.tier.name}）。`);
     if (hidden && !this.hiddenCleared.includes(quest.id)) this.hiddenCleared.push(quest.id);
 
     // 把这次选择写进因果记录，后面再有后果发作就能挂回这一条
@@ -1763,14 +1837,17 @@ class GameCore {
     const fired = this.collectTriggers();
     const request = this.scheduleRequest();
     this.checkAchievements();
-    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, logId: record.id, hidden: hidden ? quest : null };
+    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, relation, logId: record.id, hidden: hidden ? quest : null };
   }
 
   startExam(now = 0) {
     if (!this.examReady) return null;
-    this.currentExam = pickExamQuestions(this.rng);
-    this.examAnswers = [];
-    this.examTimeouts = 0;
+    // 存档里带着这一套题就接着考，别重新抽一套
+    if (!this.currentExam) {
+      this.currentExam = pickExamQuestions(this.rng);
+      this.examAnswers = [];
+      this.examTimeouts = 0;
+    }
     this.examStartEnergy = this.energy;
     this.resetExamTimer(now);
     return this.currentExam;
@@ -1806,13 +1883,20 @@ class GameCore {
       choice: `答对 ${correct} / ${questions.length} 题`,
       effects: {}, tags: ['学业'], note: `期末成绩 ${score} 分，已计入四年均分。`
     });
+    this.markTimeline('exam', `${this.semesterName}的期末考试`, `答对 ${correct} / ${questions.length} 题 · ${score} 分`, 'exam');
     this.absoluteWeek += 1;      // 考试与假期也占掉一周，延迟队列继续往下走
     this.collectTriggers();
     this.scheduleRequest();
 
     if (this.semester >= this.maxSemesters) {
       const avg = Math.round(this.examScores.reduce((a, b) => a + b, 0) / this.examScores.length);
-      this.ending = { ...this.pickEnding(avg), score: avg, examScores: [...this.examScores], stats: { ...this.stats } };
+      const ending = this.pickEnding(avg);
+      this.markTimeline('ending', ending.title, `${ending.tag} · 种子 ${this.seedCode}`, 'ending');
+      this.ending = {
+        ...ending, score: avg, examScores: [...this.examScores], stats: { ...this.stats },
+        relation: this.affinitySummary(), timeline: [...this.timeline],
+        seed: this.seed, seedCode: this.seedCode
+      };
       this.checkAchievements();
       return { ending: this.ending };
     }
@@ -1829,31 +1913,46 @@ class GameCore {
 
   pickEnding(avgExam) {
     const s = this.stats;
+    const relation = this.affinitySummary();
     const scores = {
       scholar: s.knowledge + avgExam,
       leader: s.social + s.practice,
       maker: s.practice + s.knowledge * 0.5 + avgExam * 0.3,
-      sunshine: s.mood + s.fitness
+      sunshine: s.mood + s.fitness,
+      // 「众望所归」看的是关系总分：和很多人处出关系，才配得上这一档
+      beloved: relation.met >= BELOVED_MIN_TIES ? Math.round(relation.total * BELOVED_WEIGHT) : 0
     };
-    const order = ['scholar', 'leader', 'maker', 'sunshine'];
+    const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
     let best = order[0];
     order.forEach(id => { if (scores[id] > scores[best]) best = id; });
     if (scores[best] < 100) return ENDINGS.find(e => e.id === 'ordinary');
     return ENDINGS.find(e => e.id === best);
   }
 
+  // 存档是一份快照：返回的都是副本，调用方改动返回值不会污染当前这一局
   serialize() {
     return {
-      characterId: this.character.id, stats: this.stats, energy: this.energy,
-      semester: this.semester, week: this.week, completed: this.completed,
-      visited: this.visited, examScores: this.examScores, log: this.log.slice(0, 40),
-      affinity: this.affinity, requests: this.requests, resolvedRequests: this.resolvedRequests,
-      triggers: this.triggers, pendingChains: this.pendingChains, absoluteWeek: this.absoluteWeek,
-      choiceLog: this.choiceLog.slice(-120), choiceSeq: this.choiceSeq,
-      seedCode: this.seedCode, rngState: this.rng.getState(),
+      characterId: this.character.id, stats: { ...this.stats }, energy: this.energy,
+      semester: this.semester, week: this.week, completed: this.completed.slice(),
+      visited: { ...this.visited }, examScores: this.examScores.slice(), log: this.log.slice(0, 40),
+      affinity: { ...this.affinity },
+      requests: this.requests.map(item => ({ ...item })),
+      resolvedRequests: this.resolvedRequests.slice(),
+      triggers: this.triggers.map(item => ({ ...item })),
+      pendingChains: this.pendingChains.slice(),
+      absoluteWeek: this.absoluteWeek,
+      choiceLog: this.choiceLog.slice(-120).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } })),
+      choiceSeq: this.choiceSeq,
+      seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
+      timeline: this.timeline.map(item => ({ ...item })),
+      // 考试进行到一半也要能接着考：这一套题和已答的题一起存
+      currentExam: this.currentExam ? this.currentExam.map(question => ({ ...question })) : null,
+      examAnswers: this.examAnswers.slice(),
+      examTimeouts: this.examTimeouts,
       playthrough: this.playthrough, legacyId: this.legacyId,
-      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared,
-      achievements: this.achievements.slice(), achievementLog: this.achievementLog.slice(),
+      legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
+      achievements: this.achievements.slice(),
+      achievementLog: this.achievementLog.map(entry => ({ ...entry })),
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
@@ -1872,14 +1971,15 @@ class GameCore {
   // 所以还原之后继续玩，抽到的考题和结局都和存档时一模一样。
   static restore(state) {
     const core = new GameCore(state.characterId, state.seedCode);
-    core.stats = { ...state.stats };
-    core.energy = state.energy;
-    core.semester = state.semester;
-    core.week = state.week;
-    core.completed = state.completed.slice();
-    core.visited = { ...state.visited };
-    core.examScores = state.examScores.slice();
-    core.choiceLog = state.choiceLog.map(entry => ({ ...entry, effects: { ...entry.effects } }));
+    // 属性表缺项时按角色初始值回退，不能给出一张空表或半张表
+    core.stats = { ...core.stats, ...(state.stats || {}) };
+    core.energy = state.energy !== undefined ? state.energy : core.energy;
+    core.semester = state.semester !== undefined ? state.semester : core.semester;
+    core.week = state.week !== undefined ? state.week : core.week;
+    core.completed = (state.completed || []).slice();
+    core.visited = { ...(state.visited || {}) };
+    core.examScores = (state.examScores || []).slice();
+    core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
     core.log = (state.log || []).slice();
     core.affinity = { ...(state.affinity || {}) };
@@ -1898,6 +1998,12 @@ class GameCore {
     core.hiddenCleared = (state.hiddenCleared || []).slice();
     if (state.choiceSeq !== undefined) core.choiceSeq = state.choiceSeq;
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
+    // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
+    core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    // 考试进行到一半的存档：这一套题和已答的题一起带回来，接着考
+    core.currentExam = state.currentExam ? state.currentExam.map(question => ({ ...question })) : null;
+    core.examAnswers = (state.examAnswers || []).slice();
+    core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
     if (state.achievements !== undefined) core.achievements = state.achievements.slice();
     if (state.achievementLog !== undefined) core.achievementLog = state.achievementLog.map(item => ({ ...item }));
@@ -2053,6 +2159,7 @@ const { decodeSeed, encodeSeed } = require('random');
 const { achievementById } = require('achievements');
 
 const META_KEY = 'qingwu-meta-v1';
+const PROGRESS_KEY = 'qingwu-progress-v1';
 const STAT_KEYS = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
 const TOTAL_HIDDEN = Object.keys(HIDDEN_EVENTS).reduce((sum, scene) => sum + HIDDEN_EVENTS[scene].length, 0);
 
@@ -2158,6 +2265,48 @@ function writeMeta(meta, store) {
 function clearMeta(store) {
   try { backend(store).remove(META_KEY); } catch (error) { /* ignore */ }
   memoryStore = {};
+}
+
+// ——————————————————————————— 局内进度 ———————————————————————————
+
+/* 「这一局还没玩完」的存档（progress save）
+ *
+ * meta 存的是跨周目留下来的东西，这里存的是「当前这一局走到哪儿了」：
+ * 属性、好感、请求队列、延迟队列、考试进度都在里面。
+ * 关掉页面、换个设备再回来，还能接着玩同一局。
+ */
+
+/** 读出这一局的进度；没有存档或存档坏了都返回 null */
+function readProgress(store) {
+  let raw = null;
+  try { raw = backend(store).get(PROGRESS_KEY); } catch (error) { raw = null; }
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.seedCode !== 'string' || !raw.seedCode) return null;
+  return raw;
+}
+
+/** 把这一局的进度存下来 */
+function writeProgress(state, store) {
+  if (!state || typeof state !== 'object') return null;
+  try { backend(store).set(PROGRESS_KEY, state); } catch (error) { /* ignore */ }
+  return state;
+}
+
+/** 清掉这一局的进度（重新开始 / 毕业之后） */
+function clearProgress(store) {
+  try { backend(store).remove(PROGRESS_KEY); } catch (error) { /* ignore */ }
+}
+
+/** 给界面用：这份存档能不能接着玩，以及接着玩的是哪一局 */
+function progressSummary(state) {
+  const raw = state && typeof state === 'object' ? state : null;
+  if (!raw || typeof raw.seedCode !== 'string' || !raw.seedCode) return null;
+  return {
+    characterId: raw.characterId || null,
+    seedCode: raw.seedCode,
+    semester: raw.semester || 1,
+    week: raw.week || 1
+  };
 }
 
 // 一局走完（不论结局好坏）就把这一局的成绩并进存档
@@ -2472,9 +2621,12 @@ function describeRun(run) {
 }
 
 module.exports = {
-  META_KEY, TOTAL_HIDDEN, STAT_KEYS, RUN_KEY, RUN_VERSION, RUN_MAX_CHOICES,
+  // 两套并存：progress 是「续上一局」早期实现，run 是后来的完整存档；
+  // 页面与测试两边都在用，导出缺一个就会 runtime 报 undefined。
+  META_KEY, PROGRESS_KEY, RUN_KEY, RUN_VERSION, RUN_MAX_CHOICES, TOTAL_HIDDEN, STAT_KEYS,
   emptyMeta, normalize, readMeta, writeMeta, clearMeta, recordRun,
   isUnlocked, legacyOptions, defaultLegacy, summary, detectBackend,
+  readProgress, writeProgress, clearProgress, progressSummary,
   normalizeRun, saveRun, readRun, clearRun, hasRun, describeRun, formatSavedAt
 };
 

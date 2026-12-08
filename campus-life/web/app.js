@@ -90,6 +90,7 @@ $('#character-grid').addEventListener('click', event => {
   characterCards();
 });
 $('#start-button').addEventListener('click', startGame);
+$('#resume-button').addEventListener('click', resumeGame);
 
 // 种子码：默认给一局新的，也可以换成别人的种子码复现同一局
 function syncSeedCode() {
@@ -259,6 +260,8 @@ function recordRunOnce() {
   if (runRecorded) return;
   runRecorded = true;
   meta = Save.recordRun(core);
+  // 这一局已经走完了，局内进度就没用了：清掉，免得选角页还提示「继续上一次」
+  Save.clearProgress();
   legacyPick = Save.defaultLegacy(meta);
   // 这一局已经毕业，清掉进行中存档，首页不再提示「继续」回到结局
   Save.clearRun();
@@ -313,6 +316,7 @@ function softHint(text) {
 
 function updateHUD() {
   $('#week-pill').textContent = `${core.semesterName} · 第 ${Math.min(core.week, core.weeksPerSemester)} / ${core.weeksPerSemester} 周`;
+  $('#seed-pill').textContent = `种子 ${core.seedCode}`;
   $('#profile-avatar').innerHTML = `<img src="assets/characters/${core.character.avatar}" alt="${core.character.name}">`; $('#profile-avatar').style.background = 'transparent';
   $('#profile-name').textContent = core.character.name; $('#profile-title').textContent = core.character.title;
   $('#energy-value').textContent = core.energy; $('#energy-bar').style.width = `${core.energy}%`;
@@ -481,7 +485,12 @@ function showQuest(index, keepRound) {
       <h2 class="story-title">${quest.title}</h2>
       <div class="speaker-row"><div class="speaker-avatar" style="background:${scene.color}"><img src="assets/characters/${eventAvatar[sceneId] || 'npc1_avatar.png'}" alt="${scene.speaker}"></div><div><div class="speaker-name">${scene.speaker}</div><div class="speaker-role">${scene.role}</div></div>${hidden ? '<span class="affinity-chip hidden-chip">隐藏事件</span>' : ''}</div>
       <div class="story-text">${round.text}</div>
-      <div class="choices">${round.choices.map((choice, i) => `<button class="choice" data-choice="${i}"><span class="choice-index">${i + 1}</span><span class="choice-body">${choice.text}<span class="choice-hint">${softHint(choice.hint)}${done ? ' · 重温收益递减' : ''}</span></span><span class="choice-arrow">›</span></button>`).join('')}</div>
+      <div class="choices">${round.choices.map((choice, i) => {
+        // 最后一轮才结算好感，所以只有这一轮才提示「好感 +N」
+        const gain = isFinal ? core.affinityPreview(sceneId, index, i) : 0;
+        const relationHint = gain ? ` · 好感 +${gain}` : '';
+        return `<button class="choice" data-choice="${i}"><span class="choice-index">${i + 1}</span><span class="choice-body">${choice.text}<span class="choice-hint">${softHint(choice.hint)}${relationHint}${done ? ' · 重温收益递减' : ''}</span></span><span class="choice-arrow">›</span></button>`;
+      }).join('')}</div>
       <div class="story-footer">${footer}</div>
       ${logLink}
     </div></article>`, 'scene');
@@ -614,11 +623,12 @@ function showGuide() {
     ['自由探索','拖动摇杆、使用 WASD / 方向键，或点击地面寻路。走近建筑入口与 NPC 即可进入场景接任务。'],
     ['做出选择','64 个任务各有多个选项，每段任务 5 轮问答。重复完成仍有收益，但属性成长会递减。'],
     ['有人会来找你','同学会带着请求找上门，你可以答应或拒绝。好感度记录你每一次选择，也决定你们之后能走多近。'],
+    ['关系要经营','和一个人一起做完事情，好感也会涨——帮了人的选项给得多，一个人待着给 0。熟悉之后，这个人的请求会来找你，行动收益也会更高。'],
     ['小决定会滚大','一次翘课会在几周后连锁引发点名、辅导员谈话、家长来电。右上角的 ✉ 提醒你还有什么事没处理。'],
     ['选择有因果','右上角的「因」随时可以翻：每一次选择、当场的影响，以及它几周后引发了什么，都按学期记在里面，不用事后回想。'],
     ['周目会累积','毕业之后可以带着一样东西重开：属性、道具、每周精力或一份好感。继承不同的东西，会让对应场景里藏着的隐藏事件显形。'],
     ['照顾自己','行动消耗精力，每周恢复 10 点（江野 +8）。精力过低会影响心态，期末后假期会大幅恢复。'],
-    ['迎接毕业','每学期期末考 5 道情境题 + 日常成长计分。大四下学期结束后，根据四年积累走向 5 种毕业结局之一。']
+    ['迎接毕业','每学期期末考 5 道情境题 + 日常成长计分。大四下学期结束后，根据四年积累走向 6 种毕业结局之一——关系经营得够广，还会走向「众望所归」。']
   ];
   openModal('guide', `<article class="small-panel"><button class="panel-close" data-action="close">×</button><div class="panel-kicker">NEW STUDENT HANDBOOK</div><h2 class="panel-title">新生校园指南</h2>${items.map((item, i) => `<div class="guide-item"><span>0${i + 1}</span><div><b>${item[0]}</b><p>${item[1]}</p></div></div>`).join('')}<button class="secondary-button" data-action="close">我准备好了</button><button class="text-button" data-action="restart">重新选择角色</button></article>`);
 }
@@ -644,6 +654,77 @@ function showSemesterResult(result) {
   const scores = result.examScores || core.examScores;
   const chart = semesterChartHTML(scores, scores.length - 1);
   openModal('semester', `<article class="small-panel"><div class="exam-emblem" style="border-color:#7d9275;color:#5f7a5f">假</div><div class="panel-kicker">SEMESTER COMPLETE</div><h2 class="panel-title">${result.semesterName} 结束</h2><div class="score-ring"><b>${result.score}</b><small>期末成绩</small></div>${chart}${semesterAchvChipsHTML(result.semester)}<p class="exam-desc">假期里你好好休整了一番，精力大幅恢复。<br>接下来是 <b>${semesterLabel(result.semester + 1)}</b>，继续书写你的大学故事。</p><div class="exam-rule"><span>答对</span><b>${result.correct} / 5 题</b><span>超时</span><b>${result.timeouts || 0} 题</b></div><div class="exam-rule"><span>累计学期</span><b>${core.examScores.length} / 8</b><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b></div><button class="primary-button" data-action="close">进入${semesterLabel(result.semester + 1)} →</button><button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}</article>`);
+}
+
+// 结局页的四年时间轴：按学期分组，把这一局的关键转折点摆出来
+function timelineHtml(timeline) {
+  if (!timeline || !timeline.length) return '';
+  const groups = [];
+  timeline.forEach(item => {
+    const last = groups[groups.length - 1];
+    if (last && last.semester === item.semester) last.items.push(item);
+    else groups.push({ semester: item.semester, items: [item] });
+  });
+  return `<div class="ending-timeline">
+    <div class="timeline-head"><b>四年轨迹</b><small>${timeline.length} 个转折点</small></div>
+    <div class="timeline-list">${groups.map(group => `
+      <div class="timeline-group">
+        <div class="timeline-semester">${semesterLabel(group.semester)}</div>
+        ${group.items.map(item => `<div class="timeline-item ${item.tone}"><span class="timeline-dot"></span><div class="timeline-text"><b>${item.title}</b><small>第 ${item.week} 周 · ${item.detail}</small></div></div>`).join('')}
+      </div>`).join('')}</div>
+  </div>`;
+}
+
+// 把四年时间轴画成一张图片，方便分享
+function exportTimelineImage() {
+  const ending = core.ending;
+  if (!ending || !ending.timeline || !ending.timeline.length) return;
+  const entries = ending.timeline;
+  const width = 750;
+  const pad = 48;
+  const rowGap = 48;
+  const headerHeight = 236;
+  const height = headerHeight + entries.length * rowGap + pad;
+  const poster = document.createElement('canvas');
+  poster.width = width; poster.height = height;
+  const g = poster.getContext('2d');
+
+  g.fillStyle = '#f7f3e9';
+  g.fillRect(0, 0, width, height);
+  g.strokeStyle = '#ddd4bf';
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(pad + 9, headerHeight - 34); g.lineTo(pad + 9, height - pad + 10); g.stroke();
+
+  g.fillStyle = '#8a7a5c';
+  g.font = '600 21px "KaiTi", serif';
+  g.fillText('青梧大学 · 四年轨迹', pad, 62);
+  g.fillStyle = '#43564b';
+  g.font = '600 34px "KaiTi", serif';
+  g.fillText(ending.title, pad, 116);
+  g.fillStyle = '#9a896e';
+  g.font = '19px "KaiTi", serif';
+  g.fillText(`${core.character.name} · ${ending.tag} · 四年平均成绩 ${ending.score}`, pad, 156);
+  g.fillText(`种子码 ${ending.seedCode || core.seedCode} · 同一个码可以复现这一局`, pad, 190);
+
+  const toneColor = { start: '#5b9271', warm: '#c07a5a', cold: '#8f9bb0', chain: '#a67fb8', exam: '#5d7ea8', ending: '#c96a7a' };
+  entries.forEach((item, index) => {
+    const y = headerHeight + index * rowGap;
+    g.fillStyle = toneColor[item.tone] || '#c9c2ae';
+    g.beginPath(); g.arc(pad + 9, y, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#43564b';
+    g.font = '600 21px "KaiTi", serif';
+    g.fillText(item.title, pad + 34, y + 7);
+    g.fillStyle = '#9a896e';
+    g.font = '17px "KaiTi", serif';
+    g.fillText(`${semesterLabel(item.semester)} · 第 ${item.week} 周 · ${item.detail}`, pad + 34, y + 31);
+  });
+
+  const link = document.createElement('a');
+  link.download = `青梧大学-${core.character.name}-${ending.seedCode || core.seedCode}.png`;
+  link.href = poster.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 function showEnding(ending) {
@@ -913,7 +994,12 @@ modalContent.addEventListener('click', event => {
     const chainNote = result.chained
       ? `<div class="reply-consequence">这个选择埋下了一个后果：${CHAIN_EVENTS[result.chained.eventId] ? CHAIN_EVENTS[result.chained.eventId].title : result.chained.eventId} 会在 ${Math.max(1, result.chained.fireAt - core.absoluteWeek)} 周后找上来。</div>`
       : '';
-    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${kicker}</div><h2 class="reply-title">${quest.title}</h2><p class="reply-text">${result.reply}</p><div class="effect-list">${effects}</div>${chainNote}<div class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</div><button class="primary-button" data-action="continue">继续校园生活 →</button>${logLink}</article>`, 'scene');
+    // 和这个人共处之后的关系变化，回复面板里直接说出来
+    const relation = result.relation;
+    const relationChip = relation
+      ? `<span class="effect-item ${relation.delta >= 0 ? 'positive' : 'negative'}">${relation.name} 好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}（当前 ${relation.total} · ${relation.tier.name}）</span>`
+      : '';
+    openModal('reply', `${artCanvas(scene.art)}<article class="reply-panel float-panel"><div class="reply-spark">✦</div><div class="reply-kicker">${kicker}</div><h2 class="reply-title">${quest.title}</h2><p class="reply-text">${result.reply}</p><div class="effect-list">${effects}${relationChip}</div>${chainNote}<div class="reply-cause">已写入因果面板 · 右上角「因」可随时翻看</div><button class="primary-button" data-action="continue">继续校园生活 →</button>${logLink}</article>`, 'scene');
     startArt($('#scene-full-art'), scene.art); return;
   }
   const answer = event.target.closest('[data-answer]');
@@ -924,6 +1010,7 @@ modalContent.addEventListener('click', event => {
     else showQuestion(); return;
   }
   const action = event.target.closest('[data-action]')?.dataset.action;
+  if (action === 'export-timeline') { exportTimelineImage(); return; }
   if (action === 'close') { closeModal(); updateHUD(); flushNotice(); }
   if (action === 'close-log') { closeLog(); }
   if (action === 'log') { showLog(); }
