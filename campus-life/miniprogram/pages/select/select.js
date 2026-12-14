@@ -45,13 +45,15 @@ Page({
     const run = Save.readRun();
     this.setData({ resume: run ? Save.describeRun(run) : null });
   },
+  // 接着上次那一局继续玩：角色、种子码、周次都以存档为准。
+  // 这里只负责把入口标志位交给游戏页，真正的还原在 game.js onLoad 里做。
   resumeGame() {
     if (!this.data.resume) {
       this.refreshResume();
-      wx.showToast({ title: '没有可继续的进度', icon: 'none' });
-      return;
+      if (!this.data.resume) { wx.showToast({ title: '没有可继续的进度', icon: 'none' }); return; }
     }
-    getApp().globalData.resumeRun = true;
+    const app = getApp();
+    app.globalData.resumeRun = true;
     wx.navigateTo({ url: '/pages/game/game?resume=1' });
   },
   discardRun() {
@@ -67,16 +69,6 @@ Page({
         wx.showToast({ title: '已清除当前进度', icon: 'none' });
       }
     });
-  },
-  // 接着上次那一局继续玩：角色与种子码都按存档里的来
-  resumeGame() {
-    const resume = this.data.resume;
-    if (!resume) return;
-    const app = getApp();
-    app.globalData.characterId = resume.characterId;
-    app.globalData.seedCode = resume.seedCode;
-    app.globalData.resume = true;
-    wx.navigateTo({ url: '/pages/game/game' });
   },
   choose(event) {
     const id = event.currentTarget.dataset.id;
