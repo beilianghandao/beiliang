@@ -310,14 +310,21 @@ function sanitizeExam(state) {
   const empty = { currentExam: null, examAnswers: [], examTimeouts: 0, examTimer: null, examStartEnergy: null };
   const questions = state.currentExam;
   if (!Array.isArray(questions) || !questions.length) return empty;
+  // 选项个数按题目自己的长度校验，不写死 4：引擎的 answerExam 就是按 options.length 判越界的，
+  // 这里若只认 4 个选项，题库换成 3 选或 5 选之后，考试中途的存档会被整份丢掉、进度白答。
+  const optionCountOf = q => (q && Array.isArray(q.options) ? q.options.length : 0);
   const valid = questions.every(q => q && typeof q.question === 'string'
-    && Array.isArray(q.options) && q.options.length === 4
-    && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4);
+    && optionCountOf(q) >= 2 && optionCountOf(q) <= 6
+    && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < optionCountOf(q));
   if (!valid) return empty;
 
-  const answers = Array.isArray(state.examAnswers)
-    ? state.examAnswers.filter(a => Number.isInteger(a) && a >= -1 && a < 4).slice(0, questions.length)
-    : [];
+  const answers = [];
+  if (Array.isArray(state.examAnswers)) {
+    state.examAnswers.slice(0, questions.length).forEach((a, i) => {
+      // -1 是超时占位；其余必须是这道题真实存在的选项下标
+      if (Number.isInteger(a) && a >= -1 && a < optionCountOf(questions[i])) answers.push(a);
+    });
+  }
   // 题已经答完但还没结算：这类半截状态不还原，退回「考试周待开考」，避免读档卡死
   if (answers.length >= questions.length) return empty;
 

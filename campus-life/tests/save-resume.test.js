@@ -267,6 +267,23 @@ test('答完最后一题但还没结算时存档：退回考试周待开考，�
   assert.strictEqual(run.state.week, 5); // 仍是考试周，可以重新开考
 });
 
+test('考试存档不写死 4 个选项：3 选题也能原样接上', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', SEED);
+  game.week = 5;
+  game.startExam(0);
+  game.answerExam(0, 1000);
+  // 题库换题型：第 2 题只有 3 个选项，玩家选了第 3 个（下标 2）
+  game.currentExam[1] = { ...game.currentExam[1], options: ['A', 'B', 'C'], answer: 1 };
+  game.answerExam(2, 2000);
+  Save.saveRun(game, store);
+
+  const run = Save.readRun(store);
+  assert.ok(run.state.currentExam, '3 选题的考试进度不该被整份丢掉');
+  assert.strictEqual(run.state.currentExam[1].options.length, 3);
+  assert.deepStrictEqual(run.state.examAnswers, [0, 2]);
+});
+
 // ============ 结局与清除 ============
 
 test('已毕业的一局不会被当成「继续游戏」', () => {
