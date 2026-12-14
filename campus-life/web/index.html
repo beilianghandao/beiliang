@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#f6f0e4">
   <title>青梧大学 · 大学生存图鉴</title>
-  <link rel="stylesheet" href="styles.css?v=7a9b4f2b">
+  <link rel="stylesheet" href="styles.css?v=5502d66f">
 </head>
 <body>
   <main id="select-screen" class="select-page">
@@ -36,10 +36,21 @@
       <div id="legacy-grid" class="legacy-grid"></div>
       <p class="legacy-tip">上一周目的东西只能带走一样。它会让某一项开局更强，也会让对应场景里藏着的隐藏事件显形。</p>
     </section>
-    <div id="resume-row" class="resume-row hidden">
-      <div class="resume-info"><b>还有一局没走完</b><small id="resume-label"></small></div>
-      <button id="resume-button" class="resume-button" type="button">继续</button>
-    </div>
+    <!-- 上次没走完的一局：继续，或者放弃重开。id 与 app.js?v=c549113d 的 renderResumeCard() 一一对应 -->
+    <section id="resume-section" class="resume-section hidden">
+      <div class="resume-card">
+        <div class="resume-icon">续</div>
+        <div class="resume-body">
+          <b>继续上次的大学</b>
+          <small id="resume-meta"></small>
+          <em id="resume-detail"></em>
+        </div>
+        <div class="resume-actions">
+          <button id="resume-button" class="resume-button" type="button">继续</button>
+          <button id="resume-discard" class="resume-discard" type="button">重开</button>
+        </div>
+      </div>
+    </section>
     <button id="start-button" class="start-button">开启我的大学故事 <span>→</span></button>
     <footer>不必成为标准答案，只需要成为你自己</footer>
   </main>
@@ -47,7 +58,7 @@
   <main id="game-screen" class="game-page hidden">
     <canvas id="campus"></canvas><div class="top-shade"></div>
     <header class="game-header"><div class="brand"><div class="brand-seal">梧</div><div><b>青梧大学</b><small>CAMPUS LIFE</small></div></div><div id="week-pill" class="week-pill"></div><div class="header-right"><span id="seed-pill" class="seed-pill" title="本局种子码"></span><button id="log-button" class="header-button" aria-label="选择日志">记</button><button id="cause-button" class="header-button cause-button" aria-label="因果面板">因<span id="cause-badge" class="cause-badge hidden">0</span></button><button id="event-button" class="header-button event-button" aria-label="等着你的事">✉<span id="event-badge" class="event-badge hidden">0</span></button><button id="achv-button" class="header-button achv-button" aria-label="成就图鉴">徽</button><button id="guide-button" class="header-button" aria-label="校园指南">?</button></div></header>
-    <section class="status-card"><div class="profile-row"><div id="profile-avatar" class="profile-avatar"></div><div class="profile-info"><b id="profile-name"></b><small id="profile-title"></small></div><div class="energy">精力 <b id="energy-value"></b></div></div><div class="energy-track"><i id="energy-bar"></i></div><div id="stats-row" class="stats-row"></div><div id="legacy-chip" class="legacy-chip hidden"></div><div id="achv-count" class="achv-count">已解锁成就 0 / 48</div></section>
+    <section class="status-card"><div class="profile-row"><div id="profile-avatar" class="profile-avatar"></div><div class="profile-info"><b id="profile-name"></b><small id="profile-title"></small></div><div class="energy">精力 <b id="energy-value"></b></div></div><div class="energy-track"><i id="energy-bar"></i></div><div id="stats-row" class="stats-row"></div><div id="legacy-chip" class="legacy-chip hidden"></div><div class="status-foot"><div id="achv-count" class="achv-count">已解锁成就 0 / 50</div><button id="save-button" class="save-chip" type="button">保存进度</button></div></section>
     <div class="keyboard-tip">WASD / 方向键移动 · 点击地图寻路 · 靠近建筑后点击提示卡片进入 · E 互动</div>
     <button id="location-toast" class="location-toast hidden" type="button" aria-label="进入当前场景"></button>
     <div id="toast" class="toast hidden"></div>
@@ -57,6 +68,6 @@
     <div id="achv-layer" class="achv-layer"></div>
     <div id="modal-mask" class="modal-mask hidden"><div id="modal-content"></div></div>
   </main>
-  <script src="bundle.js?v=dcbae603"></script><script src="app.js?v=dcbae603"></script>
+  <script src="bundle.js?v=c549113d"></script><script src="app.js?v=c549113d"></script>
 </body>
 </html>

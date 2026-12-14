@@ -248,6 +248,10 @@ const RUN_MAX_CHOICES = 120;
 const RUN_MAX_LOG = 40;
 // 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
 const RUN_EXAM_MS = 30000;
+// 同理，学期结构与 core.js 的 weeksPerSemester / maxSemesters 对齐。
+// 这里只用于「把脏存档夹回合法区间」，改成常量是为了别再在四处各写一个 4 和 8。
+const RUN_WEEKS_PER_SEMESTER = 4;
+const RUN_MAX_SEMESTERS = 8;
 
 function clampNum(value, min, max, fallback) {
   const num = Number(value);
@@ -326,8 +330,9 @@ function normalizeRun(raw) {
   if (state.ending) return null; // 已经毕业的一局不作为「继续游戏」
 
   const semester = intOr(state.semester, NaN);
-  if (!Number.isFinite(semester) || semester < 1 || semester > 8) return null;
-  const week = Math.max(1, Math.min(5, intOr(state.week, 1)));
+  if (!Number.isFinite(semester) || semester < 1 || semester > RUN_MAX_SEMESTERS) return null;
+  // 第 RUN_WEEKS_PER_SEMESTER + 1 周就是期末周，允许停在那里
+  const week = Math.max(1, Math.min(RUN_WEEKS_PER_SEMESTER + 1, intOr(state.week, 1)));
 
   const achievements = [];
   stringList(state.achievements).forEach(id => {
@@ -350,7 +355,7 @@ function normalizeRun(raw) {
   }
 
   const absoluteWeek = Math.max(
-    (semester - 1) * 4 + Math.min(week, 4),
+    (semester - 1) * RUN_WEEKS_PER_SEMESTER + Math.min(week, RUN_WEEKS_PER_SEMESTER),
     intOr(state.absoluteWeek, 1)
   );
 
@@ -463,7 +468,7 @@ function describeRun(run) {
     characterName: run.characterName,
     semesterName: run.semesterName,
     week: run.week,
-    weekText: run.week > 4 ? '期末周' : `第 ${run.week} / 4 周`,
+    weekText: run.week > RUN_WEEKS_PER_SEMESTER ? '期末周' : `第 ${run.week} / ${RUN_WEEKS_PER_SEMESTER} 周`,
     playthrough: run.playthrough,
     achievementCount: run.achievements.length,
     choiceCount: run.choiceLog.length,
