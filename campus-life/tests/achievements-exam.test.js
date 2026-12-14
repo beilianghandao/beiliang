@@ -190,6 +190,25 @@ test('成就字段随存档序列化并在读档后还原', () => {
   assert.strictEqual(restored.energyLowReached, game.energyLowReached);
 });
 
+test('场景大师只认普通任务：隐藏事件不能顶替第 8 个任务', () => {
+  const game = new GameCore('lin', { seedCode: SEED });
+  for (let i = 0; i < 7; i++) game.completed.push(`library:${i}`);
+  game.completed.push('library:8'); // 隐藏事件槽位（图书馆普通任务只有 0~7）
+  const snap = game.achievementSnapshot();
+  assert.strictEqual(snap.sceneMaxCompleted, 7, '隐藏事件不该被算成普通任务');
+  assert.strictEqual(achievementById('scene-master').check(snap), false);
+  game.completed.push('library:7');
+  assert.strictEqual(achievementById('scene-master').check(game.achievementSnapshot()), true);
+});
+
+test('偶数人生的进度不会在未达成时显示满格', () => {
+  const even = achievementById('secret-even');
+  const snapshot = { examScores: [70, 72, 74, 76, 79] };
+  assert.strictEqual(even.check(snapshot), false);
+  const [current, target] = even.progress(snapshot);
+  assert.ok(current < target, `未达成时进度不该是 ${current}/${target}`);
+});
+
 // ---- 期末考倒计时 ----
 
 test('倒计时常量与单题限时为 30000 毫秒', () => {

@@ -235,8 +235,17 @@ class GameCore {
 
   // 快照：把成就判定需要的所有字段一次性算好，纯读不写
   achievementSnapshot() {
-    const sceneCounts = {};
-    this.completed.forEach(key => { const scene = key.split(':')[0]; sceneCounts[scene] = (sceneCounts[scene] || 0) + 1; });
+    // 场景计数分两份：隐藏事件挂在普通任务之后（序号 >= quests.length），
+    // 「场景大师」要的是这个场景的 N 个普通任务真的做完，隐藏事件不能顶替其中的一格。
+    const allSceneCounts = {};
+    const regularSceneCounts = {};
+    this.completed.forEach(key => {
+      const [sceneId, rawIndex] = key.split(':');
+      const scene = EVENTS[sceneId];
+      if (!scene) return;
+      allSceneCounts[sceneId] = (allSceneCounts[sceneId] || 0) + 1;
+      if (Number(rawIndex) < scene.quests.length) regularSceneCounts[sceneId] = (regularSceneCounts[sceneId] || 0) + 1;
+    });
     const visitedValues = Object.values(this.visited);
     const statKeys = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
     return {
@@ -249,9 +258,9 @@ class GameCore {
       // 一周目可达的不同故事上限：每学期 weeksPerSemester 周、共 maxSemesters 学期，
       // 每周选择只完成 1 个不同 key，故上限 = 学期数 × 周数（默认 8 × 4 = 32）。
       reachableStories: this.maxSemesters * this.weeksPerSemester,
-      visitedScenes: Object.keys(sceneCounts).length,
+      visitedScenes: Object.keys(allSceneCounts).length,
       totalScenes: Object.keys(EVENTS).length,
-      sceneMaxCompleted: Object.keys(EVENTS).reduce((max, sceneId) => Math.max(max, sceneCounts[sceneId] || 0), 0),
+      sceneMaxCompleted: Object.keys(regularSceneCounts).reduce((max, sceneId) => Math.max(max, regularSceneCounts[sceneId] || 0), 0),
       sceneQuestTarget: Math.max(...Object.values(EVENTS).map(scene => scene.quests.length)),
       repeatedQuests: visitedValues.filter(times => times > 1).length,
       maxVisited: visitedValues.reduce((max, times) => Math.max(max, times), 0),
