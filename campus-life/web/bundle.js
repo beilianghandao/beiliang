@@ -1105,7 +1105,7 @@ const ACHIEVEMENTS = [
   { id: 'secret-legend', cat: 'secret', icon: '传', tier: 'gold', hidden: true, name: '传说毕业生', desc: '以 90 分以上均分毕业，且五项属性都不低于 80', check: s => s.graduated && s.avgExamScore >= 90 && s.statKeys.every(key => s.stats[key] >= 80), progress: s => [s.statKeys.filter(key => s.stats[key] >= 80).length, s.statKeys.length] },
   { id: 'secret-ashes', cat: 'secret', icon: '焰', tier: 'gold', hidden: true, name: '凤凰涅槃', desc: '经历过一次不及格的学期，仍以 85 分以上均分毕业', check: s => s.graduated && s.minExamScore < 50 && s.avgExamScore >= 85, progress: s => [s.graduated ? 1 : 0, 1] },
   { id: 'secret-burn', cat: 'secret', icon: '烬', tier: 'gold', hidden: true, name: '燃烧的答卷', desc: '精力低于 15 时走进考场，仍然拿到 85 分以上', check: s => s.burnedExams >= 1, progress: s => [Math.min(s.burnedExams, 1), 1] },
-  { id: 'secret-even', cat: 'secret', icon: '偶', tier: 'silver', hidden: true, name: '偶数人生', desc: '完成四场以上期末考，且每场成绩都是偶数', check: s => s.examScores.length >= 4 && s.examScores.every(score => score % 2 === 0), progress: s => [s.examScores.filter(score => score % 2 === 0).length, 4] },
+  { id: 'secret-even', cat: 'secret', icon: '偶', tier: 'silver', hidden: true, name: '偶数人生', desc: '完成四场以上期末考，且每场成绩都是偶数', check: s => s.examScores.length >= 4 && s.examScores.every(score => score % 2 === 0), progress: s => [s.examScores.filter(score => score % 2 === 0).length, Math.max(4, s.examScores.length)] },
   { id: 'secret-dejavu', cat: 'secret', icon: '复', tier: 'silver', hidden: true, name: '既视感', desc: '连续两场期末考拿到一模一样的分数', check: s => s.examScores.some((score, i) => i > 0 && score === s.examScores[i - 1]), progress: s => [s.examScores.some((score, i) => i > 0 && score === s.examScores[i - 1]) ? 1 : 0, 1] },
   { id: 'secret-complete', cat: 'secret', icon: '全', tier: 'gold', hidden: true, name: '图鉴完全体', desc: '解锁除本项之外的全部成就', check: s => (s.unlockedIds || []).filter(id => id !== 'secret-complete').length >= ACHIEVEMENTS.length - 1, progress: s => [(s.unlockedIds || []).filter(id => id !== 'secret-complete').length, ACHIEVEMENTS.length - 1] }
 ];
@@ -1384,8 +1384,17 @@ class GameCore {
 
   // 快照：把成就判定需要的所有字段一次性算好，纯读不写
   achievementSnapshot() {
-    const sceneCounts = {};
-    this.completed.forEach(key => { const scene = key.split(':')[0]; sceneCounts[scene] = (sceneCounts[scene] || 0) + 1; });
+    // 场景计数分两份：隐藏事件挂在普通任务之后（序号 >= quests.length），
+    // 「场景大师」要的是这个场景的 N 个普通任务真的做完，隐藏事件不能顶替其中的一格。
+    const allSceneCounts = {};
+    const regularSceneCounts = {};
+    this.completed.forEach(key => {
+      const [sceneId, rawIndex] = key.split(':');
+      const scene = EVENTS[sceneId];
+      if (!scene) return;
+      allSceneCounts[sceneId] = (allSceneCounts[sceneId] || 0) + 1;
+      if (Number(rawIndex) < scene.quests.length) regularSceneCounts[sceneId] = (regularSceneCounts[sceneId] || 0) + 1;
+    });
     const visitedValues = Object.values(this.visited);
     const statKeys = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
     return {
@@ -1398,9 +1407,9 @@ class GameCore {
       // 一周目可达的不同故事上限：每学期 weeksPerSemester 周、共 maxSemesters 学期，
       // 每周选择只完成 1 个不同 key，故上限 = 学期数 × 周数（默认 8 × 4 = 32）。
       reachableStories: this.maxSemesters * this.weeksPerSemester,
-      visitedScenes: Object.keys(sceneCounts).length,
+      visitedScenes: Object.keys(allSceneCounts).length,
       totalScenes: Object.keys(EVENTS).length,
-      sceneMaxCompleted: Object.keys(EVENTS).reduce((max, sceneId) => Math.max(max, sceneCounts[sceneId] || 0), 0),
+      sceneMaxCompleted: Object.keys(regularSceneCounts).reduce((max, sceneId) => Math.max(max, regularSceneCounts[sceneId] || 0), 0),
       sceneQuestTarget: Math.max(...Object.values(EVENTS).map(scene => scene.quests.length)),
       repeatedQuests: visitedValues.filter(times => times > 1).length,
       maxVisited: visitedValues.reduce((max, times) => Math.max(max, times), 0),
@@ -1468,10 +1477,14 @@ class GameCore {
     if (this.examTimer && !this.examTimer.running) { this.examTimer.running = true; this.examTimer.lastAt = now; }
   }
 
-  // 超时判错：记 -1 并立即进入下一题
-  timeoutExamQuestion(now) {
+  /* 超时判错：记 -1 并立即进入下一题。
+   * expectedIndex 是界面「当初在等哪一题」时记下的题号。界面看到倒计时归零后会先闪一下再补判超时，
+   * 这段窗口里玩家仍可能点到选项；那一题已经按超时结算、题号也往前走了，晚到的回调再补一个 -1
+   * 就会把下一题也一起吞掉。题号对不上时什么都不做。 */
+  timeoutExamQuestion(now, expectedIndex) {
     const questions = this.currentExam;
     if (!questions || this.examAnswers.length >= questions.length) return null;
+    if (expectedIndex !== undefined && expectedIndex !== this.examAnswers.length) return null;
     this.examAnswers.push(-1);
     this.examTimeouts += 1;
     this.resetExamTimer(now);
@@ -1769,16 +1782,11 @@ class GameCore {
     const key = `${sceneId}:${questIndex}`;
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.5 : 1;
-    const applied = {};
-    Object.keys(choice.effects || {}).forEach(k => {
-      const raw = choice.effects[k] || 0;
-      let value = Math.round(raw * factor);
-      // 过程问答里正收益至少给 1，别因为递减变成 0 让人白点一次
-      if (k !== 'energy' && raw > 0) value = Math.max(1, value);
-      applied[k] = value;
-      if (k === 'energy') this.energy = clamp(this.energy + value);
-      else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
-    });
+    // 过程问答和最后一轮必须走同一套结算：角色特长（林知夏的人缘、陈屿在图书馆/教室/实验室的学识）、
+    // 关系维护加成、正向收益至少给 1、数值夹回 0~100，全都收在 applyEffects 里。
+    // 之前这里另抄了一遍乘系数 + clamp，抄漏了特长与加成，于是「四轮过程问答几乎不受角色影响」。
+    const npc = this.npcOfScene(sceneId);
+    const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
     if (this.energy < 20) this.energyLowReached = true;
     this.checkAchievements();
 
@@ -2473,14 +2481,21 @@ function sanitizeExam(state) {
   const empty = { currentExam: null, examAnswers: [], examTimeouts: 0, examTimer: null, examStartEnergy: null };
   const questions = state.currentExam;
   if (!Array.isArray(questions) || !questions.length) return empty;
+  // 选项个数按题目自己的长度校验，不写死 4：引擎的 answerExam 就是按 options.length 判越界的，
+  // 这里若只认 4 个选项，题库换成 3 选或 5 选之后，考试中途的存档会被整份丢掉、进度白答。
+  const optionCountOf = q => (q && Array.isArray(q.options) ? q.options.length : 0);
   const valid = questions.every(q => q && typeof q.question === 'string'
-    && Array.isArray(q.options) && q.options.length === 4
-    && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4);
+    && optionCountOf(q) >= 2 && optionCountOf(q) <= 6
+    && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < optionCountOf(q));
   if (!valid) return empty;
 
-  const answers = Array.isArray(state.examAnswers)
-    ? state.examAnswers.filter(a => Number.isInteger(a) && a >= -1 && a < 4).slice(0, questions.length)
-    : [];
+  const answers = [];
+  if (Array.isArray(state.examAnswers)) {
+    state.examAnswers.slice(0, questions.length).forEach((a, i) => {
+      // -1 是超时占位；其余必须是这道题真实存在的选项下标
+      if (Number.isInteger(a) && a >= -1 && a < optionCountOf(questions[i])) answers.push(a);
+    });
+  }
   // 题已经答完但还没结算：这类半截状态不还原，退回「考试周待开考」，避免读档卡死
   if (answers.length >= questions.length) return empty;
 
