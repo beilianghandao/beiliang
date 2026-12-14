@@ -145,6 +145,16 @@ test('README 描述的学期与周次和引擎一致', () => {
   assert.ok(readme.includes(`每学期 ${weeksPerSemester} 周行动 + 1 次期末考`), 'README 应当写每学期的周次');
 });
 
+test('README 写对了测试文件数与存档用例数', () => {
+  const readme = read('README.md');
+  // 目录树里的「N 个测试文件」曾经停在 6，而 tests/ 下已经有 8 个：
+  // 数量只写在文案里，没人核对就会一直落后，这里从磁盘反查。
+  const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(file => file.endsWith('.test.js'));
+  assert.ok(readme.includes(`${testFiles.length} 个测试文件`), `README 应当写 ${testFiles.length} 个测试文件`);
+  const saveCases = (read('tests/save-resume.test.js').match(/^test\(/gm) || []).length;
+  assert.ok(readme.includes(`（${saveCases} 项`), `README 应当写存档续玩的 ${saveCases} 项用例`);
+});
+
 test('README 的目录约定列出了真正存在的文件', () => {
   const readme = read('README.md');
   // README 的目录树是缩进写法，这里按它实际写出来的样子逐项核对
