@@ -319,10 +319,14 @@ class GameCore {
     if (this.examTimer && !this.examTimer.running) { this.examTimer.running = true; this.examTimer.lastAt = now; }
   }
 
-  // 超时判错：记 -1 并立即进入下一题
-  timeoutExamQuestion(now) {
+  /* 超时判错：记 -1 并立即进入下一题。
+   * expectedIndex 是界面「当初在等哪一题」时记下的题号。界面看到倒计时归零后会先闪一下再补判超时，
+   * 这段窗口里玩家仍可能点到选项；那一题已经按超时结算、题号也往前走了，晚到的回调再补一个 -1
+   * 就会把下一题也一起吞掉。题号对不上时什么都不做。 */
+  timeoutExamQuestion(now, expectedIndex) {
     const questions = this.currentExam;
     if (!questions || this.examAnswers.length >= questions.length) return null;
+    if (expectedIndex !== undefined && expectedIndex !== this.examAnswers.length) return null;
     this.examAnswers.push(-1);
     this.examTimeouts += 1;
     this.resetExamTimer(now);

@@ -878,12 +878,18 @@ function startExamTicker() {
     const bar = $('#exam-timer-bar'); if (bar) bar.style.width = `${t.remaining / EXAM_QUESTION_MS * 100}%`;
     if (t.timedOut && !examTimeoutBusy) {
       examTimeoutBusy = true;
+      // 记下「这一轮在等哪一题」：700ms 后题号若已往前走，就不再补判一次
+      const questionIndex = core.examAnswers.length;
       if (card) card.classList.add('exam-timeout-flash');
       const note = $('#exam-note'); if (note) note.textContent = '时间到 · 本题按错处理，自动进入下一题';
       setTimeout(() => {
-        const result = core.timeoutExamQuestion(Date.now());
-        if (result && result.finished) handleExamFinished();
-        else { showQuestion(); examTimeoutBusy = false; }
+        examTimeoutBusy = false;
+        // 闪红这段时间玩家可能点掉了这一题，也可能翻去了日志：补判会把下一题一起吞掉
+        if (modal !== 'exam') return;
+        const result = core.timeoutExamQuestion(Date.now(), questionIndex);
+        if (!result) return;
+        if (result.finished) handleExamFinished();
+        else showQuestion();
       }, 700);
     }
   }, 100);
@@ -1022,6 +1028,8 @@ modalContent.addEventListener('click', event => {
   }
   const answer = event.target.closest('[data-answer]');
   if (answer) {
+    // 倒计时刚归零、正等着补判超时：这一题已经按超时结算，别再记一个选项
+    if (examTimeoutBusy) return;
     core.answerExam(Number(answer.dataset.answer), Date.now());
     saveRunSilently(true); // 每题都落档：中途关掉页面也能从下一题接上
     if (core.examAnswers.length >= core.currentExam.length) handleExamFinished();

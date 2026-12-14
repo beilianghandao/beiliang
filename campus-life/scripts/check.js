@@ -84,6 +84,15 @@ if (!openLogBody.includes('pauseExam')) fail('miniprogram/pages/game/game.js 的
 const webShowLogBody = (appSource.match(/function showLog\(\)\s*\{[\s\S]{0,600}/) || [''])[0];
 if (!webShowLogBody.includes('pauseExam')) fail('web/app.js 的 showLog 没有在开日志前暂停考试计时');
 
+// 超时补判必须带上「当初在等哪一题」。不带题号时，倒计时归零后的 700ms 闪红窗口里
+// 玩家点掉这一题，晚到的补判回调会再记一个 -1，把下一题一起吞掉——表现就是一题凭空消失。
+['miniprogram/pages/game/game.js', 'web/app.js'].forEach(file => {
+  const source = fs.readFileSync(path.join(root, file), 'utf8');
+  if (!/timeoutExamQuestion\(Date\.now\(\),\s*[\w.]+\)/.test(source)) {
+    fail(`${file} 的补判超时没有带上当初等待的题号，晚到的回调会吞掉下一题`);
+  }
+});
+
 // —————————— 汇总 ——————————
 if (problems.length) {
   console.error(`检查未通过，共 ${problems.length} 处问题：\n`);

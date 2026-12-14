@@ -236,6 +236,23 @@ test('答题时若倒计时已耗尽，answerExam 走超时判错而非记录选
   assert.strictEqual(game.examAnswers[0], -1);
 });
 
+test('晚到的超时补判不会吞掉下一题', () => {
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.week = game.weeksPerSemester + 1;
+  game.startExam(0);
+  game.tickExam(EXAM_QUESTION_MS);                        // 倒计时归零
+  game.answerExam(0, EXAM_QUESTION_MS + 100);             // 闪红期间玩家点了一下：按超时结算第 1 题
+  assert.strictEqual(game.examAnswers.length, 1);
+  // 界面那个 700ms 的补判回调晚到：它等的是第 0 题，而进度已经前进到第 2 题
+  const stale = game.timeoutExamQuestion(EXAM_QUESTION_MS + 700, 0);
+  assert.strictEqual(stale, null);
+  assert.strictEqual(game.examAnswers.length, 1, '第 2 题不能被一起吞掉');
+  // 题号吻合时才真的补判
+  const fresh = game.timeoutExamQuestion(EXAM_QUESTION_MS + 700, 1);
+  assert.ok(fresh);
+  assert.strictEqual(game.examAnswers.length, 2);
+});
+
 test('正常答题会重置计时器', () => {
   const game = new GameCore('lin', { seedCode: SEED });
   game.week = game.weeksPerSemester + 1;

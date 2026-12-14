@@ -721,12 +721,19 @@ Page({
       });
       if (t.timedOut && !this.examTimeoutBusy) {
         this.examTimeoutBusy = true;
+        // 记下「这一轮在等哪一题」：700ms 后如果题号已经往前走了，这一题就不再补判超时
+        const questionIndex = this.core.examAnswers.length;
         this.setData({ examTimeoutFlash: true });
         setTimeout(() => {
-          const result = this.core.timeoutExamQuestion(Date.now());
+          this.examTimeoutBusy = false;
           this.setData({ examTimeoutFlash: false });
-          if (result && result.finished) this.handleExamFinished();
-          else { this.showQuestion(); this.examTimeoutBusy = false; }
+          // 闪红这段时间玩家可能自己点掉了这一题，也可能翻去日志面板：
+          // 题号对不上或已经不在题面上，补判就会把下一题一起吞掉
+          if (this.data.modal !== 'exam') return;
+          const result = this.core.timeoutExamQuestion(Date.now(), questionIndex);
+          if (!result) return;
+          if (result.finished) this.handleExamFinished();
+          else this.showQuestion();
         }, 700);
       }
     }, 100);
@@ -734,6 +741,8 @@ Page({
   stopExamTicker() { if (this.examTicker) { clearInterval(this.examTicker); this.examTicker = null; } },
   answerExam(event) {
     if (this.answering) return;
+    // 倒计时刚归零、正等着补判超时：这一题已经按超时结算，别再记一个选项
+    if (this.examTimeoutBusy) return;
     this.answering = true;
     this.core.answerExam(Number(event.currentTarget.dataset.index), Date.now());
     // 每答一题就落档：中途退出，下次还能从下一题接着考
