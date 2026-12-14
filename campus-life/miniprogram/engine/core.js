@@ -1,4 +1,4 @@
-const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, AFFINITY_TIERS, affinityTier, getExamQuestions, semesterLabel } = require('../data/content');
+const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, AFFINITY_TIERS, affinityTier, semesterLabel } = require('../data/content');
 const { createRng, decodeSeed, encodeSeed } = require('./random');
 const { evaluateAchievements, achievementById } = require('../data/achievements');
 
@@ -708,7 +708,10 @@ class GameCore {
 
   answerExam(index, now = 0) {
     const questions = this.currentExam;
-    if (!questions || this.examAnswers.length >= questions.length || index < 0 || index > 3) return null;
+    if (!questions || this.examAnswers.length >= questions.length) return null;
+    // 选项下标按当前这道题的真实选项数校验，别写死 4：题库换题型时越界会被静默记住
+    const current = questions[this.examAnswers.length];
+    if (!current || !Array.isArray(current.options) || index < 0 || index >= current.options.length) return null;
     // 倒计时已耗尽时点击：按超时判错处理
     if (this.examTimer && this.tickExam(now).timedOut) return this.timeoutExamQuestion(now);
     this.examAnswers.push(index);
@@ -778,8 +781,11 @@ class GameCore {
     const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
     let best = order[0];
     order.forEach(id => { if (scores[id] > scores[best]) best = id; });
-    if (scores[best] < 100) return ENDINGS.find(e => e.id === 'ordinary');
-    return ENDINGS.find(e => e.id === best);
+    // 兜底必须有：结局表少一条或分数不够时，返回「未来可期」而不是 undefined，
+    // 否则 finishExam 里读 ending.title 会当场崩掉，玩家卡在毕业那一帧。
+    const fallback = ENDINGS.find(e => e.id === 'ordinary') || ENDINGS[0];
+    if (scores[best] < 100) return fallback;
+    return ENDINGS.find(e => e.id === best) || fallback;
   }
 
   // 存档是一份快照：返回的都是副本，调用方改动返回值不会污染当前这一局
@@ -798,10 +804,6 @@ class GameCore {
       choiceSeq: this.choiceSeq,
       seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
       timeline: this.timeline.map(item => ({ ...item })),
-      // 考试进行到一半也要能接着考：这一套题和已答的题一起存
-      currentExam: this.currentExam ? this.currentExam.map(question => ({ ...question })) : null,
-      examAnswers: this.examAnswers.slice(),
-      examTimeouts: this.examTimeouts,
       playthrough: this.playthrough, legacyId: this.legacyId,
       legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
       achievements: this.achievements.slice(),
@@ -811,7 +813,7 @@ class GameCore {
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
       burnedExams: this.burnedExams,
       ending: this.ending,
-      // 考试进行中也可能被存档：题目、已答选项、剩余时间一并带上，
+      // 考试进行中也可能被存档：题目（含选项副本）、已答选项、剩余时间一并带上。
       // 读档后从「当前这一题」继续，而不是重新开考或直接判超时。
       currentExam: this.currentExam ? this.currentExam.map(item => ({ ...item, options: item.options.slice() })) : null,
       examAnswers: this.examAnswers.slice(), examTimeouts: this.examTimeouts,
@@ -853,8 +855,6 @@ class GameCore {
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
     core.timeline = (state.timeline || []).map(item => ({ ...item }));
-    // 考试进行到一半的存档：这一套题和已答的题一起带回来，接着考
-    core.currentExam = state.currentExam ? state.currentExam.map(question => ({ ...question })) : null;
     core.examAnswers = (state.examAnswers || []).slice();
     core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
