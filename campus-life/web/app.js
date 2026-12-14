@@ -1,4 +1,4 @@
-const { CHARACTERS, STAT_META, EVENTS, NPCS, BUILDINGS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, affinityTier, getExamQuestions, semesterLabel, statName } = CampusRequire('content');
+const { CHARACTERS, STAT_META, EVENTS, NPCS, REQUESTS, CHAIN_EVENTS, semesterLabel, statName } = CampusRequire('content');
 const { GameCore, EXAM_QUESTION_MS } = CampusRequire('core');
 const { buildChoiceLogView } = CampusRequire('choicelog');
 const { randomSeedCode, resolveSeedInput, applySeedInput } = CampusRequire('random');
@@ -90,7 +90,8 @@ $('#character-grid').addEventListener('click', event => {
   characterCards();
 });
 $('#start-button').addEventListener('click', startGame);
-$('#resume-button').addEventListener('click', resumeGame);
+// 「继续」「重开」两个入口统一在文末的绑定区里接，别在这里再绑一次：
+// 同一个按钮绑两次会把 resumeGame 跑两遍，等于开两套 loop。
 
 // 种子码：默认给一局新的，也可以换成别人的种子码复现同一局
 function syncSeedCode() {
@@ -304,9 +305,8 @@ function arrowOf(value) {
   return (v > 0 ? '↑' : '↓').repeat(steps);
 }
 
-function statLabel(key) {
-  return key === 'energy' ? '精力' : (STAT_META[key] ? STAT_META[key].name : key);
-}
+// 属性 key -> 中文名直接用数据层的 statName()，别再在两端各抄一份（抄了就会漂）
+function statLabel(key) { return statName(key); }
 
 /* 数据里写死的选项提示（如「心态 +1 · 精力 -2」）统一改写成箭头 */
 function softHint(text) {
@@ -623,7 +623,7 @@ function showGuide() {
     ['自由探索','拖动摇杆、使用 WASD / 方向键，或点击地面寻路。走近建筑入口与 NPC 即可进入场景接任务。'],
     ['做出选择','64 个任务各有多个选项，每段任务 5 轮问答。重复完成仍有收益，但属性成长会递减。'],
     ['有人会来找你','同学会带着请求找上门，你可以答应或拒绝。好感度记录你每一次选择，也决定你们之后能走多近。'],
-    ['关系要经营','和一个人一起做完事情，好感也会涨——帮了人的选项给得多，一个人待着给 0。熟悉之后，这个人的请求会来找你，行动收益也会更高。'],
+    ['关系要经营','好感只从「有人来找你」里长：答应请求加、拒绝就掉，拖太久没人应，人会走。好感越高，越难的请求才愿意上门；到 30 以上，这个场景的行动收益也会跟着变高。'],
     ['小决定会滚大','一次翘课会在几周后连锁引发点名、辅导员谈话、家长来电。右上角的 ✉ 提醒你还有什么事没处理。'],
     ['选择有因果','右上角的「因」随时可以翻：每一次选择、当场的影响，以及它几周后引发了什么，都按学期记在里面，不用事后回想。'],
     ['周目会累积','毕业之后可以带着一样东西重开：属性、道具、每周精力或一份好感。继承不同的东西，会让对应场景里藏着的隐藏事件显形。'],
@@ -902,14 +902,23 @@ function interact() {
   showScene(world.nearby.event);
 }
 
-$('#guide-button').addEventListener('click', showGuide);
-$('#log-button').addEventListener('click', showLog);
-$('#cause-button').addEventListener('click', showCause);
-$('#save-button').addEventListener('click', () => saveCurrentRun(true));
-$('#resume-button').addEventListener('click', resumeGame);
-$('#resume-discard').addEventListener('click', discardRun);
-const achvButton = $('#achv-button');
-if (achvButton) achvButton.addEventListener('click', showAchievements);
+/* 绑事件一律走 on()：模板少一个节点时只跳过这一个按钮，
+   而不是让整个脚本在 null.addEventListener 处中断——
+   之前 #save-button 缺失就把后半段所有交互（键盘、寻路、弹窗点击）一起带走了。 */
+function on(selector, type, handler) {
+  const el = $(selector);
+  if (el) el.addEventListener(type, handler);
+  else console.warn(`[青梧] 页面缺少节点 ${selector}，已跳过该处绑定`);
+  return el;
+}
+
+on('#guide-button', 'click', showGuide);
+on('#log-button', 'click', showLog);
+on('#cause-button', 'click', showCause);
+on('#save-button', 'click', () => saveCurrentRun(true));
+on('#resume-button', 'click', resumeGame);
+on('#resume-discard', 'click', discardRun);
+on('#achv-button', 'click', showAchievements);
 
 // 切后台暂停考试计时，回前台恢复（对应小程序的 onHide / onShow）；顺手保存一次
 document.addEventListener('visibilitychange', () => {
@@ -920,9 +929,9 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', () => { if (core) Save.saveRun(core); });
 
 // 提示卡片上写着「点击进入」，那就得真的能点：与右下角按钮同一个入口
-$('#location-toast').addEventListener('click', interact);
-$('#exam-button').addEventListener('click', showExamIntro);
-$('#event-button').addEventListener('click', showEvents);
+on('#location-toast', 'click', interact);
+on('#exam-button', 'click', showExamIntro);
+on('#event-button', 'click', showEvents);
 
 modalContent.addEventListener('click', event => {
   // 刚换过面板，这一下很可能是上一下的连击，直接吞掉
