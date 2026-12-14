@@ -170,6 +170,51 @@ test('清除存档后继续游戏入口消失', () => {
   assert.strictEqual(Save.readRun(store), null);
 });
 
+// ============ 四年轨迹 / 请求冷却 / 待弹成就 ============
+
+test('存档保留四年轨迹：读档后时间轴一笔不少', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('library', 0, 0);
+  game.markTimeline('exam', '大一上的期末考试', '答对 5 / 5 题 · 92 分', 'exam');
+  const keyOf = item => `${item.semester}-${item.week}-${item.title}`;
+  const expected = game.timeline.map(keyOf);
+  assert.ok(expected.length >= 2, '这一局此时应当已经有若干个转折点');
+
+  Save.saveRun(game, store);
+  const run = Save.readRun(store);
+  assert.strictEqual(run.state.timeline.length, expected.length, '存档里应当带着完整的四年轨迹');
+
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.timeline.map(keyOf), expected);
+});
+
+test('存档保留请求冷却：读档后不会立刻又有人上门', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('library', 0, 0);
+  const cooling = game.nextRequestWeek;
+  assert.ok(cooling > game.absoluteWeek, '刚处理过一次请求调度，冷却应当还没到');
+
+  Save.saveRun(game, store);
+  const restored = GameCore.restore(Save.readRun(store).state);
+  assert.strictEqual(restored.nextRequestWeek, cooling, '冷却周次不能被读档重置成默认值');
+});
+
+test('存档保留还没弹完的成就：读档后飘条队列还在', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('library', 0, 0);   // 第一次完成故事，「初次启程」会排进飘条队列
+  assert.ok(game.pendingAchievements.includes('first-story'));
+  const queued = game.pendingAchievements.slice();
+
+  Save.saveRun(game, store);
+  const restored = GameCore.restore(Save.readRun(store).state);
+  assert.deepStrictEqual(restored.pendingAchievements, queued);
+  const popped = restored.consumePendingAchievement();
+  assert.ok(popped && popped.id === queued[0], '读档后应当能继续把队列里的成就弹出来');
+});
+
 // ============ 考试中存档 ============
 
 test('考试中存档：题目、已答选项、剩余时间都保留', () => {

@@ -246,6 +246,9 @@ const RUN_KEY = 'qingwu-run-v1';
 const RUN_VERSION = 1;
 const RUN_MAX_CHOICES = 120;
 const RUN_MAX_LOG = 40;
+// 四年轨迹只在结局页展示，但它是「这一局走到哪了」的一部分：
+// 一局最多几十个转折点，留 160 条足够，超出的旧记录直接丢最早的。
+const RUN_MAX_TIMELINE = 160;
 // 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
 const RUN_EXAM_MS = 30000;
 // 同理，学期结构与 core.js 的 weeksPerSemester / maxSemesters 对齐。
@@ -273,6 +276,24 @@ function stringList(value, limit) {
 function cloneObjects(value) {
   if (!Array.isArray(value)) return [];
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
+}
+
+// 四年轨迹（结局页那条时间轴）：只留渲染需要的字段，学期/周次夹回合法区间，
+// 缺字段就按「开学第一周」补齐，免得读档后结局页出现「第 undefined 周」。
+function sanitizeTimeline(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(item => item && typeof item === 'object' && typeof item.title === 'string' && item.title)
+    .slice(-RUN_MAX_TIMELINE)
+    .map(item => ({
+      type: typeof item.type === 'string' ? item.type : 'plain',
+      title: item.title,
+      detail: typeof item.detail === 'string' ? item.detail : '',
+      tone: typeof item.tone === 'string' ? item.tone : 'plain',
+      semester: Math.round(clampNum(item.semester, 1, RUN_MAX_SEMESTERS, 1)),
+      week: Math.round(clampNum(item.week, 1, RUN_WEEKS_PER_SEMESTER, 1)),
+      absoluteWeek: Math.max(1, intOr(item.absoluteWeek, 1))
+    }));
 }
 
 function sanitizeStats(raw, fallback) {
@@ -375,8 +396,13 @@ function normalizeRun(raw) {
     triggers: cloneObjects(state.triggers),
     pendingChains: cloneObjects(state.pendingChains),
     absoluteWeek,
+    // 请求冷却：丢了它，读档后 absoluteWeek 早就大过冷却点，下一周会立刻又有人上门，
+    // 等于把「刚被打扰过」的节奏抹掉了。
+    nextRequestWeek: Math.max(1, intOr(state.nextRequestWeek, 1)),
     choiceLog,
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
+    // 四年轨迹：之前没落盘，读档后结局页的「四年轨迹」只剩读档之后的那几笔
+    timeline: sanitizeTimeline(state.timeline),
     seedCode: encodeSeed(seed),
     rngState: intOr(state.rngState, 0) >>> 0,
     playthrough: Math.max(1, intOr(state.playthrough, 1)),
@@ -385,6 +411,8 @@ function normalizeRun(raw) {
     hiddenCleared: stringList(state.hiddenCleared),
     achievements,
     achievementLog,
+    // 刚解锁、飘条还没弹完的成就：留着队列，读档后继续弹，不能白解锁
+    pendingAchievements: stringList(state.pendingAchievements).filter(id => achievementById(id)),
     energyLowReached: !!state.energyLowReached,
     bestExamScore: Math.round(clampNum(state.bestExamScore, 0, 100, 0)),
     perfectExams: Math.max(0, intOr(state.perfectExams, 0)),

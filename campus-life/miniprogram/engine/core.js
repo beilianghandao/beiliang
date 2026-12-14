@@ -800,6 +800,9 @@ class GameCore {
       triggers: this.triggers.map(item => ({ ...item })),
       pendingChains: this.pendingChains.slice(),
       absoluteWeek: this.absoluteWeek,
+      // 下一次「有人上门」的最早周次：不存它，读档后冷却会被重置成第 2 周，
+      // 于是刚被打扰过的一局立刻又排一条请求。
+      nextRequestWeek: this.nextRequestWeek,
       choiceLog: this.choiceLog.slice(-120).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } })),
       choiceSeq: this.choiceSeq,
       seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
@@ -808,6 +811,9 @@ class GameCore {
       legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
       achievements: this.achievements.slice(),
       achievementLog: this.achievementLog.map(entry => ({ ...entry })),
+      // 成就刚解锁、飘条还排在队列里就存档：队列一起存，读档后接着弹，
+      // 否则这条成就虽然已入账，却再也不会出现那个全屏提示。
+      pendingAchievements: this.pendingAchievements.slice(),
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
@@ -843,6 +849,15 @@ class GameCore {
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
     core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
+    // 请求冷却与「还没弹完的成就」同样属于这一局的进度：一个丢了会读档即有人上门，
+    // 另一个丢了会让刚解锁的成就永远等不到那条飘条。
+    if (state.nextRequestWeek !== undefined) {
+      const cooldownWeek = Math.floor(Number(state.nextRequestWeek));
+      if (Number.isFinite(cooldownWeek)) core.nextRequestWeek = Math.max(1, cooldownWeek);
+    }
+    if (Array.isArray(state.pendingAchievements)) {
+      core.pendingAchievements = state.pendingAchievements.filter(id => typeof id === 'string' && achievementById(id));
+    }
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
     if (state.legacyId) {
