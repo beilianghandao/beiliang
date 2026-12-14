@@ -624,16 +624,11 @@ class GameCore {
     const key = `${sceneId}:${questIndex}`;
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.5 : 1;
-    const applied = {};
-    Object.keys(choice.effects || {}).forEach(k => {
-      const raw = choice.effects[k] || 0;
-      let value = Math.round(raw * factor);
-      // 过程问答里正收益至少给 1，别因为递减变成 0 让人白点一次
-      if (k !== 'energy' && raw > 0) value = Math.max(1, value);
-      applied[k] = value;
-      if (k === 'energy') this.energy = clamp(this.energy + value);
-      else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
-    });
+    // 过程问答和最后一轮必须走同一套结算：角色特长（林知夏的人缘、陈屿在图书馆/教室/实验室的学识）、
+    // 关系维护加成、正向收益至少给 1、数值夹回 0~100，全都收在 applyEffects 里。
+    // 之前这里另抄了一遍乘系数 + clamp，抄漏了特长与加成，于是「四轮过程问答几乎不受角色影响」。
+    const npc = this.npcOfScene(sceneId);
+    const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
     if (this.energy < 20) this.energyLowReached = true;
     this.checkAchievements();
 

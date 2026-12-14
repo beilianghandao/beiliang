@@ -691,4 +691,17 @@ test('存档：清空后回到第一周目状态', () => {
   assert.strictEqual(Save.defaultLegacy(meta), null, '没走完过任何一局时没有可继承的东西');
 });
 
+test('过程问答也走统一结算：角色特长不会只在最后一轮生效', () => {
+  // 一段任务 5 轮，前 4 轮只小幅影响属性。这 4 轮如果另抄一份结算，
+  // 林知夏的人缘 +1、陈屿在图书馆/教室/实验室的学识 +2 就全都漏掉，
+  // 玩家体感是「角色特长基本没用」。
+  const lin = new GameCore('lin', SEED);
+  lin.applyDialogueChoice('canteen', 0, 1, 0);          // 第 2 轮选项：人缘 +1
+  assert.strictEqual(lin.stats.social, 54 + 1 + 1, '林知夏的人缘特长要在过程问答里生效');
+
+  const chen = new GameCore('chen', SEED);
+  chen.applyDialogueChoice('library', 0, 1, 1);         // 第 2 轮选项：学识 +1
+  assert.strictEqual(chen.stats.knowledge, 60 + 1 + 2, '陈屿在图书馆的学识特长要在过程问答里生效');
+});
+
 console.log(`\nAll ${passed} gameplay tests passed.`);
