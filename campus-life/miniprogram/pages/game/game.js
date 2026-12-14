@@ -656,6 +656,10 @@ Page({
   openLog() {
     // 换面板会改高度，第二下连点很容易点到挪上来的「查看选择日志」，先挡掉
     if (this.panelLocked()) return;
+    // 考试面板上也挂着这个入口：先把倒计时暂停，再切面板。
+    // 不暂停的话，看日志的这段时间会在下一题第一次 tickExam 时被一次性算掉，
+    // 表现就是「只是翻了翻日志，回来一题没答就判超时」。
+    if (this.data.modal === 'exam') { this.core.pauseExam(Date.now()); this.stopExamTicker(); }
     this.world.setInput(0, 0);
     this.logReturnModal = this.data.modal;
     this.setData({ modal: 'log', logEntries: buildChoiceLogView(this.core.choiceLog) });
@@ -666,6 +670,13 @@ Page({
     const back = this.logReturnModal || '';
     this.logReturnModal = '';
     this.setData({ modal: back, logEntries: [] });
+    // 考试中被日志打断过：回到题面，把暂停的倒计时接着跑（showQuestion 会 resume 并重开 ticker）
+    if (back === 'exam') {
+      const pending = this.core.currentExam && this.core.currentExam[this.core.examAnswers.length];
+      if (pending) this.showQuestion();
+      else this.setData({ modal: 'examIntro' });
+      return;
+    }
     if (back === 'scene' || back === 'quest' || back === 'reply') setTimeout(() => this.drawSceneArt(), 80);
   },
 

@@ -394,6 +394,10 @@ function showReply(html = replyHtml) {
 }
 
 function showLog() {
+  // 考试面板上也挂着这个入口：先把倒计时按暂停，再换面板。
+  // 不暂停的话，看日志的这段时间会在下一题第一次 tickExam 时被算掉，
+  // 玩家只是翻了翻日志，回来那道题就被判成超时。
+  if (modal === 'exam') { core.pauseExam(Date.now()); stopExamTicker(); }
   logHistory = modal && modal !== 'log' ? { name: modal, html: modalContent.innerHTML, mode: modalMode } : null;
   const entries = buildChoiceLogView(core.choiceLog);
   const list = entries.length ? entries.map(item => `
@@ -409,6 +413,11 @@ function showLog() {
 function closeLog() {
   const back = logHistory; logHistory = null;
   if (!back) { closeModal(); updateHUD(); return; }
+  // 考试中被日志打断过：回到题面，把暂停的倒计时接着跑（showQuestion 会 resume 并重开 ticker）
+  if (back.name === 'exam') {
+    if (core.currentExam && core.currentExam[core.examAnswers.length]) { showQuestion(); return; }
+    showExamIntro(); return;
+  }
   // 原样还原刚才那一屏：之前对 reply 调 showReply() 用的是全局 replyHtml，
   // 而多轮问答是直接 openModal('reply', ...) 打开的，replyHtml 里是空串，
   // 结果「回到刚才的地方」回到一块空白面板（看起来像直接掉回地图）。

@@ -74,6 +74,16 @@ usedIds.forEach(id => {
   if (!staticIds.has(id) && !DYNAMIC_IDS.has(id)) fail(`web/app.js 用了 #${id}，但 web/index.html 里没有这个节点`);
 });
 
+// —————————— 5. 考试计时与「查看选择日志」的接线 ——————————
+// 考试面板上挂着「查看选择日志」这个入口。开日志前必须先 pauseExam，
+// 否则看日志的这段时间会在下一题第一次 tickExam 时被一次性算掉：
+// 玩家只是翻了翻日志，回来一题没答就被判超时，而语法检查完全看不出来。
+const examPageSource = fs.readFileSync(path.join(root, 'miniprogram/pages/game/game.js'), 'utf8');
+const openLogBody = (examPageSource.match(/openLog\(\)\s*\{[\s\S]{0,600}/) || [''])[0];
+if (!openLogBody.includes('pauseExam')) fail('miniprogram/pages/game/game.js 的 openLog 没有在开日志前暂停考试计时');
+const webShowLogBody = (appSource.match(/function showLog\(\)\s*\{[\s\S]{0,600}/) || [''])[0];
+if (!webShowLogBody.includes('pauseExam')) fail('web/app.js 的 showLog 没有在开日志前暂停考试计时');
+
 // —————————— 汇总 ——————————
 if (problems.length) {
   console.error(`检查未通过，共 ${problems.length} 处问题：\n`);

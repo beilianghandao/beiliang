@@ -266,6 +266,25 @@ test('resumeExam 恢复计时后继续推进', () => {
   assert.strictEqual(t.remaining, EXAM_QUESTION_MS - 5000 - 3000);
 });
 
+test('考试中停下来看日志再回来：暂停的那段时间不算进这一题', () => {
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.week = game.weeksPerSemester + 1;
+  game.startExam(0);
+  game.tickExam(4000);                       // 这道题已经用掉 4 秒
+  const used = EXAM_QUESTION_MS - 4000;
+
+  game.pauseExam(4000);                      // 打开选择日志：按暂停
+  const frozen = game.tickExam(4000 + 5 * 60 * 1000);   // 日志翻了 5 分钟
+  assert.strictEqual(frozen.remaining, used, '暂停期间剩余时间不变');
+  assert.strictEqual(frozen.timedOut, false, '暂停期间不该被判定超时');
+
+  game.resumeExam(4000 + 5 * 60 * 1000);     // 关掉日志：接着计时
+  const answered = game.answerExam(0, 4000 + 5 * 60 * 1000 + 200);
+  assert.strictEqual(answered.timedOut, false);
+  assert.strictEqual(game.examAnswers.length, 1);
+  assert.strictEqual(game.examAnswers[0], 0);
+});
+
 test('finishExam 统计超时题数并计入 timeouts', () => {
   const game = new GameCore('lin', { seedCode: SEED });
   game.week = game.weeksPerSemester + 1;
