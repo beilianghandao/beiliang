@@ -7,6 +7,7 @@ const assert = require('assert');
 const { GameCore, pickExamQuestions } = require('../miniprogram/engine/core');
 const { EVENTS, semesterLabel } = require('../miniprogram/data/content');
 const { createRng, decodeSeed } = require('../miniprogram/engine/random');
+const Save = require('../miniprogram/engine/save');
 
 const SEED = 'K7M2QX';
 
@@ -155,6 +156,26 @@ test('存档还原后，时间轴与随机序列都还在原来的位置上', ()
   while (!restoredFresh.examReady) restoredFresh.applyChoice('library', 0, 0);
   const questionsB = restoredFresh.startExam().map(question => question.question);
   assert.deepStrictEqual(questionsB, questionsA);
+});
+
+test('当前对局存档要带上四年时间轴：存读一圈后节点还在（issue #45）', () => {
+  const game = new GameCore('lin', SEED);
+  play(game, 7);
+  assert.ok(game.timeline.length > 1, '这局应当已经记下了几个转折点');
+  // 走真正的存档链路：serialize → normalizeRun → restore
+  const run = Save.normalizeRun({ version: 1, savedAt: 0, state: JSON.parse(JSON.stringify(game.serialize())) });
+  assert.strictEqual(run.state.timeline.length, game.timeline.length, '写档不能把时间轴丢掉');
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.timeline, game.timeline, '读档后时间轴要原样回来');
+});
+
+test('时间轴里混进非对象的脏条目时会被过滤掉', () => {
+  const game = new GameCore('lin', SEED);
+  const state = JSON.parse(JSON.stringify(game.serialize()));
+  state.timeline = [...state.timeline, 'not-an-entry', 42];
+  const restored = GameCore.restore(state);
+  assert.ok(restored.timeline.every(item => item && typeof item === 'object'));
+  assert.strictEqual(restored.timeline.length, state.timeline.length - 2);
 });
 
 test('种子码决定抽题：换个码，考题就换一套', () => {

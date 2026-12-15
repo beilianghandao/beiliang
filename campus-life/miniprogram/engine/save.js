@@ -263,6 +263,8 @@ const RUN_KEY = 'qingwu-run-v1';
 const RUN_VERSION = 1;
 const RUN_MAX_CHOICES = 120;
 const RUN_MAX_LOG = 40;
+// 四年时间轴的条数上限：结局页那条轨迹用，超过这个量就只留最近的一段
+const RUN_MAX_TIMELINE = 200;
 // 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
 const RUN_EXAM_MS = 30000;
 // 同理，学期结构与 core.js 的 weeksPerSemester / maxSemesters 对齐。
@@ -302,6 +304,22 @@ function normalizeChainIds(value) {
     if (typeof id === 'string' && CHAIN_EVENTS[id] && !result.includes(id)) result.push(id);
   });
   return result;
+}
+
+// 四年时间轴清洗：timeline 是结局页那条轨迹的素材，
+// serialize() 会输出它、restore() 也会还原它，
+// 但夹在中间的 normalizeRun 以前没写这个字段，读档后轨迹就清零了（issue #45）。
+// 这里只保留引擎认得的字段，非法条目丢掉，超长的只留最近的一段。
+function normalizeTimeline(value) {
+  return cloneObjects(value).slice(-RUN_MAX_TIMELINE).map(item => ({
+    type: typeof item.type === 'string' ? item.type : 'plain',
+    title: typeof item.title === 'string' ? item.title : '',
+    detail: typeof item.detail === 'string' ? item.detail : '',
+    tone: typeof item.tone === 'string' ? item.tone : 'plain',
+    semester: Math.max(1, Math.min(RUN_MAX_SEMESTERS, intOr(item.semester, 1))),
+    week: Math.max(1, Math.min(RUN_WEEKS_PER_SEMESTER, intOr(item.week, 1))),
+    absoluteWeek: Math.max(1, intOr(item.absoluteWeek, 1))
+  }));
 }
 
 function sanitizeStats(raw, fallback) {
@@ -413,6 +431,8 @@ function normalizeRun(raw) {
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
     seedCode: encodeSeed(seed),
     rngState: intOr(state.rngState, 0) >>> 0,
+    // 四年时间轴：结局页那条轨迹的素材，随当前对局存档一起保存与恢复（issue #45）
+    timeline: normalizeTimeline(state.timeline),
     playthrough: Math.max(1, intOr(state.playthrough, 1)),
     legacyId: typeof state.legacyId === 'string' ? state.legacyId : null,
     legacyEnergyBonus: Math.round(clampNum(state.legacyEnergyBonus, 0, 20, 0)),
