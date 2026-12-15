@@ -291,6 +291,34 @@ test('使用说明里的素材版本串跟 renderer.js 一致', () => {
   assert.ok(usage.includes(`?v=${version}`), `使用说明应当写 ?v=${version}`);
 });
 
+test('64 段任务前 4 轮过程问答按场景定制，选项签名互不重复（#50）', () => {
+  let total = 0;
+  const signatures = new Set();
+  const sceneSignatures = new Map();
+  scenes.forEach(id => {
+    const local = new Set();
+    EVENTS[id].quests.forEach(quest => {
+      total += 1;
+      assert.strictEqual(quest.rounds.length, 5, `${quest.title} 应为 5 轮问答`);
+      quest.rounds.slice(0, 4).forEach((round, roundIndex) => {
+        assert.strictEqual(round.choices.length, 2, `${quest.title} 第 ${roundIndex + 1} 轮应有 2 个选项`);
+        round.choices.forEach(choice => {
+          assert.ok(choice.text.includes(quest.title), `${quest.title} 第 ${roundIndex + 1} 轮选项应结合任务主题`);
+          assert.ok(choice.hint && choice.effects && choice.reply, `${quest.title} 第 ${roundIndex + 1} 轮选项字段完整`);
+        });
+      });
+      const signature = quest.rounds.slice(0, 4)
+        .map(round => round.choices.map(choice => choice.text).join('|')).join('//');
+      local.add(signature);
+      signatures.add(signature);
+    });
+    sceneSignatures.set(id, local);
+  });
+  assert.strictEqual(total, 64);
+  assert.strictEqual(signatures.size, 64, '64 段任务的前 4 轮选项文本应各不相同');
+  assert.strictEqual(sceneSignatures.size, 8);
+});
+
 // ============ 汇总 ============
 
 if (failures.length) {
