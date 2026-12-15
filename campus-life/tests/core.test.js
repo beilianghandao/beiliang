@@ -2,6 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { CHARACTERS, EVENTS, STAT_META, ENDINGS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, getExamQuestions, semesterLabel, statName } = require('../miniprogram/data/content');
+const { EXTRA_ENDINGS, ENDING_RULES } = require('../miniprogram/data/expansion');
 const { GameCore, pickExamQuestions } = require('../miniprogram/engine/core');
 const { CampusWorld } = require('../miniprogram/engine/world');
 const { buildChoiceLogView } = require('../miniprogram/engine/choicelog');
@@ -109,18 +110,19 @@ test('连续八个学期后触发毕业结局并返回四年均分', () => {
     else {
       assert.ok(outcome.ending);
       assert.strictEqual(game.examScores.length, 8);
-      assert.ok(ENDINGS.map(e => e.id).includes(outcome.ending.id));
+      assert.ok(ENDINGS.concat(EXTRA_ENDINGS).map(e => e.id).includes(outcome.ending.id));
       assert.ok(outcome.ending.score >= 0 && outcome.ending.score <= 100);
     }
   }
 });
 
 test('四种毕业结局按主导属性可独立触发', () => {
+  // 单高光（仅一项 ≥75）时按 ENDING_RULES.single 落到对应基础结局
   const cases = [
     ['scholar', { knowledge: 95, fitness: 40, mood: 40, social: 40, practice: 50 }],
-    ['leader', { knowledge: 40, fitness: 40, mood: 40, social: 95, practice: 85 }],
+    ['leader', { knowledge: 40, fitness: 40, mood: 40, social: 95, practice: 40 }],
     ['maker', { knowledge: 70, fitness: 40, mood: 40, social: 40, practice: 95 }],
-    ['sunshine', { knowledge: 40, fitness: 90, mood: 95, social: 40, practice: 40 }]
+    ['sunshine', { knowledge: 40, fitness: 40, mood: 95, social: 40, practice: 40 }]
   ];
   cases.forEach(([id, stats]) => {
     const game = new GameCore('lin', SEED); game.stats = { ...stats };
@@ -129,6 +131,51 @@ test('四种毕业结局按主导属性可独立触发', () => {
   });
   const weak = new GameCore('lin', SEED); weak.stats = { knowledge: 20, fitness: 20, mood: 20, social: 20, practice: 20 };
   assert.strictEqual(weak.pickEnding(50).id, 'ordinary');
+});
+
+test('单/双/三/四高光组合结局与特殊结局全部接入 pickEnding（#54）', () => {
+  const statsWith = (highlights, value = 80) => {
+    const stats = { knowledge: 30, fitness: 30, mood: 30, social: 30, practice: 30 };
+    highlights.forEach(key => { stats[key] = value; });
+    return stats;
+  };
+  const pick = (stats, avg = 85) => {
+    const game = new GameCore('lin', SEED); game.stats = { ...stats };
+    return game.pickEnding(avg);
+  };
+  // 体魄单高光应当给运动员结局，而不是被评分兜底吞掉
+  assert.strictEqual(pick(statsWith(['fitness'], 100)).id, 'athlete');
+  assert.strictEqual(pick(statsWith(['fitness'], 100)).basis.rule, 'single');
+  // 双/三/四高光与五项全能
+  assert.strictEqual(pick(statsWith(['knowledge', 'fitness'])).id, 'field-scholar');
+  assert.strictEqual(pick(statsWith(['knowledge', 'fitness', 'mood'])).id, 'explorer-scholar');
+  assert.strictEqual(pick(statsWith(['knowledge', 'fitness', 'mood', 'social'])).id, 'humanities');
+  assert.strictEqual(pick(statsWith(['knowledge', 'fitness', 'mood', 'social', 'practice']), 100).id, 'renaissance');
+  // ENDING_RULES 的 30 条高光规则逐条可达，且 rule 字段与规则档位一致
+  const tables = [['single', ENDING_RULES.single], ['pair', ENDING_RULES.pair], ['triple', ENDING_RULES.triple], ['quad', ENDING_RULES.quad]];
+  let covered = 0;
+  tables.forEach(([tableName, table]) => {
+    Object.entries(table).forEach(([key, expected]) => {
+      const ending = pick(statsWith(key.split('-')), 85);
+      assert.strictEqual(ending.id, expected, `${tableName}:${key} 应得到 ${expected}，实际 ${ending.id}`);
+      assert.strictEqual(ending.basis.rule, tableName);
+      covered++;
+    });
+  });
+  assert.strictEqual(covered, 30, '单/双/三/四高光规则合计应覆盖 30 组');
+  // 扩展结局表里的每一条都能被某个入口选中
+  const reachable = new Set(['renaissance', 'balanced', 'steady', 'rest', 'secondChance']);
+  Object.values(ENDING_RULES).forEach(table => Object.values(table).forEach(id => reachable.add(id)));
+  EXTRA_ENDINGS.forEach(ending => assert.ok(reachable.has(ending.id), `${ending.id} 永远无法被选中`));
+  // 无高光时的特殊与兜底
+  const low = { knowledge: 30, fitness: 30, mood: 30, social: 30, practice: 30 };
+  const rest = new GameCore('lin', SEED); rest.stats = { ...low }; rest.energyLowReached = true;
+  assert.strictEqual(rest.pickEnding(50).id, 'rest');
+  const second = new GameCore('lin', SEED); second.stats = { ...low }; second.examScores = [55, 70];
+  assert.strictEqual(second.pickEnding(60).id, 'secondChance');
+  assert.strictEqual(pick({ knowledge: 60, fitness: 60, mood: 60, social: 60, practice: 60 }, 85).id, 'balanced');
+  assert.strictEqual(pick({ knowledge: 45, fitness: 45, mood: 45, social: 45, practice: 45 }, 60).id, 'steady');
+  assert.strictEqual(pick({ knowledge: 20, fitness: 20, mood: 20, social: 20, practice: 20 }, 50).id, 'ordinary');
 });
 
 test('题库共 10 题，每次抽 5 题且同学期不重复', () => {
@@ -596,11 +643,12 @@ test('埋下的后果发作后，会回头标注在当初那个选择上', () =>
   game.applyChoice('classroom', 0, 2);
   const origin = game.choiceLog.find(entry => entry.title === '被点名的三分钟');
   assert.ok(origin, '产生后果的那次选择必须留在记录里');
-  assert.strictEqual(origin.consequences.length, 1);
+  assert.strictEqual(origin.consequences.length, 3, '三级连锁都应预排进原始选择的后果列表');
   assert.strictEqual(origin.consequences[0].fired, false);
   assert.ok(origin.note.includes('点名'));
   game.applyChoice('library', 0, 0);
   assert.strictEqual(origin.consequences[0].fired, true);
+  assert.strictEqual(origin.consequences[1].fired, false, '二级后果还没到点');
 });
 
 test('causeReport 汇总属性总量、分类计数与还没发作的后果', () => {

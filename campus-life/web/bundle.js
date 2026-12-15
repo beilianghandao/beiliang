@@ -1156,7 +1156,8 @@ module.exports = { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, HIDDEN_ACHIEVEMENTS, ev
 
 };
 modules['core'] = function(module, exports, require) {
-const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, AFFINITY_TIERS, affinityTier, semesterLabel } = require('content');
+const { CHARACTERS, EVENTS, ENDINGS, NPCS, REQUESTS, CHAIN_EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, EXAM_BANK, AFFINITY_TIERS, STAT_META, affinityTier, semesterLabel } = require('content');
+const { EXTRA_ENDINGS, ENDING_RULES } = require('expansion');
 const { createRng, decodeSeed, encodeSeed } = require('random');
 const { evaluateAchievements, achievementById } = require('achievements');
 
@@ -1167,6 +1168,13 @@ const BELOVED_WEIGHT = 1.2;
 const BELOVED_MIN_TIES = 3;
 // 每个人的好感最多按「挚友」这一档计入总分：死磕一个人不算众望所归
 const BELOVED_CAP = AFFINITY_TIERS[0].min;
+
+// 结局判定：单属性 ≥75 记为高光属性，按 四维 > 三维 > 双维 > 单维 依次匹配 ENDING_RULES
+const HIGHLIGHT_THRESHOLD = 75;
+const STAT_ORDER = ['knowledge', 'fitness', 'mood', 'social', 'practice'];
+const ALL_ENDINGS = ENDINGS.concat(EXTRA_ENDINGS);
+const findEnding = id => ALL_ENDINGS.find(item => item.id === id) || null;
+const HIGHLIGHT_RULE_LABELS = { quad: '四项高光', triple: '三高光', pair: '双高光', single: '单高光' };
 
 // 期末考单题限时（毫秒）：考试卡倒计时与超时判错共用
 const EXAM_QUESTION_MS = 30000;
@@ -1990,6 +1998,22 @@ class GameCore {
     return { semesterResult: result, nextSemester: this.semester, nextSemesterName: semesterLabel(this.semester) };
   }
 
+  // 按高光属性集合查 ENDING_RULES（single / pair / triple / quad）；五项全高光对应「青梧之星」
+  matchHighlightEnding(highlights) {
+    const count = highlights.length;
+    if (count === 5) return { id: 'renaissance', rule: 'special', ruleLabel: '五项全能' };
+    if (count >= 2 && count <= 4) {
+      const tableName = count === 4 ? 'quad' : count === 3 ? 'triple' : 'pair';
+      const id = ENDING_RULES[tableName][highlights.join('-')];
+      if (id) return { id, rule: tableName, ruleLabel: HIGHLIGHT_RULE_LABELS[tableName] };
+    }
+    if (count === 1) {
+      const id = ENDING_RULES.single[highlights[0]];
+      if (id) return { id, rule: 'single', ruleLabel: HIGHLIGHT_RULE_LABELS.single };
+    }
+    return null;
+  }
+
   pickEnding(avgExam) {
     const s = this.stats;
     const relation = this.affinitySummary();
@@ -2001,14 +2025,60 @@ class GameCore {
       // 「众望所归」看的是关系总分：和很多人处出关系，才配得上这一档
       beloved: relation.met >= BELOVED_MIN_TIES ? Math.round(relation.total * BELOVED_WEIGHT) : 0
     };
-    const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
-    let best = order[0];
-    order.forEach(id => { if (scores[id] > scores[best]) best = id; });
+    // 判定依据：基础五档的评分明细（结局页会展示）
+    const scoreLines = [
+      { id: 'scholar', title: '群星之间的求知者', tag: '学术深造', score: Math.round(scores.scholar), expr: `学识 ${s.knowledge} + 均分 ${avgExam}` },
+      { id: 'leader', title: '让每个人发光的人', tag: '学生领袖', score: Math.round(scores.leader), expr: `人缘 ${s.social} + 实践 ${s.practice}` },
+      { id: 'maker', title: '把想法变成现实的人', tag: '创新实践', score: Math.round(scores.maker), expr: `实践 ${s.practice} + 学识×0.5 + 均分×0.3` },
+      { id: 'sunshine', title: '认真生活的追光者', tag: '温暖人生', score: Math.round(scores.sunshine), expr: `心态 ${s.mood} + 体魄 ${s.fitness}` },
+      { id: 'beloved', title: '被许多人记得的人', tag: '众望所归', score: Math.round(scores.beloved), expr: relation.met >= BELOVED_MIN_TIES ? `关系总分 ${relation.total} × 1.2` : `关系不足 ${BELOVED_MIN_TIES} 人（当前 ${relation.met} 人）` }
+    ].sort((a, b) => b.score - a.score);
+
+    const highlightInfo = STAT_ORDER.filter(key => s[key] >= HIGHLIGHT_THRESHOLD)
+      .map(key => ({ key, name: STAT_META[key].name, value: s[key] }));
+    const highlightText = highlightInfo.map(item => `${item.name} ${item.value}`).join(' + ');
+
+    let picked = null;
+    let rule = '';
+    let ruleLabel = '';
+
+    // 1) 高光组合优先：高维组合排在低维前面
+    const matched = this.matchHighlightEnding(highlightInfo.map(item => item.key));
+    if (matched) {
+      const target = findEnding(matched.id);
+      if (target) { picked = target; rule = matched.rule; ruleLabel = matched.ruleLabel; }
+    }
+
+    // 2) 没有高光组合时：特殊处境 → 均衡/稳健成长 → 基础五档综合评分 → 「未来可期」兜底
+    if (!picked) {
+      const lowEnergy = !!this.energyLowReached;
+      const failedExam = (this.examScores || []).some(score => score < 60);
+      const allAtLeast = value => STAT_ORDER.every(key => s[key] >= value);
+      if (lowEnergy) { picked = findEnding('rest'); rule = 'special'; ruleLabel = '人生修复'; }
+      else if (failedExam) { picked = findEnding('secondChance'); rule = 'special'; ruleLabel = '逆风翻盘'; }
+      else if (allAtLeast(50) && avgExam >= 75) { picked = findEnding('balanced'); rule = 'special'; ruleLabel = '均衡发展'; }
+      else if (allAtLeast(40) && avgExam >= 60) { picked = findEnding('steady'); rule = 'special'; ruleLabel = '稳健成长'; }
+      else {
+        const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
+        let best = order[0];
+        order.forEach(id => { if (scores[id] > scores[best]) best = id; });
+        if (scores[best] >= 100 && findEnding(best)) { picked = findEnding(best); rule = 'score'; ruleLabel = '综合评分'; }
+      }
+    }
     // 兜底必须有：结局表少一条或分数不够时，返回「未来可期」而不是 undefined，
     // 否则 finishExam 里读 ending.title 会当场崩掉，玩家卡在毕业那一帧。
-    const fallback = ENDINGS.find(e => e.id === 'ordinary') || ENDINGS[0];
-    if (scores[best] < 100) return fallback;
-    return ENDINGS.find(e => e.id === best) || fallback;
+    if (!picked) { picked = findEnding('ordinary') || ENDINGS[0]; rule = 'fallback'; ruleLabel = '未来可期'; }
+
+    const basis = {
+      rule, ruleLabel, threshold: HIGHLIGHT_THRESHOLD,
+      highlights: highlightInfo, highlightText,
+      scores: Object.fromEntries(scoreLines.map(line => [line.id, line.score])),
+      scoreLines,
+      summary: highlightInfo.length
+        ? `${ruleLabel}：${highlightText}（均 ≥ ${HIGHLIGHT_THRESHOLD}）→ ${picked.tag}「${picked.title}」`
+        : `${ruleLabel}：五项属性均未达到 ${HIGHLIGHT_THRESHOLD} → ${picked.tag}「${picked.title}」`
+    };
+    return { ...picked, basis };
   }
 
   // 存档是一份快照：返回的都是副本，调用方改动返回值不会污染当前这一局

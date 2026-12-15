@@ -253,7 +253,8 @@ test('README 对扩展组合结局的状态说明与数据表一致', () => {
   const readme = read('README.md');
   const { EXTRA_ENDINGS } = require('../miniprogram/data/expansion');
   assert.ok(readme.includes(`${EXTRA_ENDINGS.length} 个扩展组合结局`), `README 应当写明扩展组合结局数量为 ${EXTRA_ENDINGS.length}`);
-  assert.ok(readme.includes('尚未接入结局判定'), 'README 应当明确扩展组合结局尚未接入结局判定');
+  assert.ok(readme.includes('ENDING_RULES'), 'README 应当提到组合结局规则表 ENDING_RULES');
+  assert.ok(!readme.includes('尚未接入结局判定'), 'README 不该再写扩展组合结局「尚未接入结局判定」');
 });
 
 test('使用说明指向的微信开发者工具目录是对的', () => {

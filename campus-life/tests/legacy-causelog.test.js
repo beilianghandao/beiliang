@@ -330,7 +330,7 @@ test('选择回看：后果发作后能回头把那条选择标记为已兑现',
   const chainIndex = quest.choices.findIndex(choice => choice.chain);
   const result = game.applyChoice('classroom', 0, chainIndex);
   const record = game.choiceLog.find(entry => entry.id === result.logId);
-  assert.strictEqual(record.consequences.length, 1);
+  assert.strictEqual(record.consequences.length, 3, '整条三级连锁都应记录在案');
   assert.strictEqual(record.consequences[0].fired, false);
 
   game.markConsequenceFired(result.logId, record.consequences[0].eventId, game.absoluteWeek + 1);
