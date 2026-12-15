@@ -381,3 +381,15 @@
 .basis-score-main small{font-size:11px;color:#8d9186}
 .basis-score-value{font:600 16px "Courier New",monospace;color:#8f7447}
 .basis-score.picked .basis-score-value{color:#4f715e}
+/* 窄屏（390px 手机）：头部自动换行成两排，按钮不再被挤出屏幕，也不再被状态卡盖住 */
+@media(max-width:480px){
+  .game-header{top:10px;left:12px;right:12px;flex-wrap:wrap;row-gap:6px;column-gap:8px;justify-content:flex-start}
+  .brand{gap:8px;flex:0 0 auto}
+  .brand-seal{width:36px;height:36px;font-size:19px}
+  .brand b{font-size:17px;letter-spacing:2px}
+  .seed-pill{display:none}
+  .header-right{margin-left:auto;gap:6px;flex-wrap:nowrap}
+  .header-button{width:34px;height:34px;font-size:18px;flex:0 0 auto}
+  .week-pill{order:3;flex:0 0 auto;font-size:10px;padding:5px 10px}
+  .status-card{top:100px;left:12px;right:12px}
+}
