@@ -291,6 +291,28 @@ test('使用说明里的素材版本串跟 renderer.js 一致', () => {
   assert.ok(usage.includes(`?v=${version}`), `使用说明应当写 ?v=${version}`);
 });
 
+// ============ 角色贴图清单 ============
+
+test('全部角色与 NPC 在双端都备齐 9 张贴图，预加载不再产生 404', () => {
+  const ids = CHARACTERS.map(item => item.id).concat(NPCS.map(item => item.id));
+  // 与 renderer.js 的 preloadStandees / pickStandee 一一对应：正、背、侧站姿 + 三向走路帧
+  const suffixes = ['_standee', '_standee_back', '_standee_side', '_walk1', '_walk2', '_walk_f1', '_walk_f2', '_walk_b1', '_walk_b2'];
+  ['web/assets/characters', 'miniprogram/assets/characters'].forEach(dir => {
+    ids.forEach(id => {
+      suffixes.forEach(suffix => {
+        const file = path.join(root, dir, `${id}${suffix}.png`);
+        assert.ok(fs.existsSync(file), `${dir} 缺少 ${id}${suffix}.png`);
+        assert.ok(fs.statSync(file).size > 1024, `${dir}/${id}${suffix}.png 过小，可能是占位空图`);
+      });
+    });
+  });
+});
+
+test('首页声明内联 favicon，避免干净加载时多出一条 /favicon.ico 404', () => {
+  const html = read('web/index.html');
+  assert.ok(/<link[^>]+rel=["'](?:icon|shortcut icon)["']/.test(html), 'web/index.html 应当声明 favicon');
+});
+
 // ============ 汇总 ============
 
 if (failures.length) {
