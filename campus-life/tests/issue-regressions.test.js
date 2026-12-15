@@ -139,4 +139,72 @@ test('双端从结局页打开图鉴/因果后关闭会回到结局页（#59 源
   assert.ok(/if \(this\.endingReturn && this\.data\.modal !== 'ending' && this\.core && this\.core\.ending\) \{[\s\S]*?this\.setData\(\{ modal: 'ending' \}\);/.test(mp), '小程序关闭面板应恢复结局页');
 });
 
+// ---- #47 过程问答不能重复刷属性，进度随存档保留 ----
+
+test('过程问答按轮次推进：同一轮重复调用不再结算（#47）', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  const before = game.stats.mood;
+  const first = game.applyDialogueChoice('library', 0, 0, 0);
+  assert.ok(first);
+  assert.strictEqual(game.stats.mood, before + 1);
+  for (let i = 0; i < 9; i++) assert.strictEqual(game.applyDialogueChoice('library', 0, 0, 0), null);
+  assert.strictEqual(game.stats.mood, before + 1, '同一轮反复点击只能结算一次');
+  assert.strictEqual(game.week, 1, '过程问答不推进周次');
+  assert.strictEqual(game.dialogueRoundFor('library', 0), 1);
+  assert.ok(game.applyDialogueChoice('library', 0, 1, 0), '下一轮应能正常继续');
+});
+
+test('过程问答进度进入存档：刷新/读档后从上次那一轮继续（#47）', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  game.applyDialogueChoice('library', 0, 0, 0);
+  game.applyDialogueChoice('library', 0, 1, 0);
+  const snapshot = JSON.parse(JSON.stringify(game.serialize()));
+  assert.strictEqual(snapshot.dialogueProgress['library:0'], 2);
+  const restored = GameCore.restore(snapshot);
+  assert.strictEqual(restored.dialogueRoundFor('library', 0), 2);
+  assert.strictEqual(restored.applyDialogueChoice('library', 0, 0, 0), null, '读档后旧轮次不能重领');
+  assert.ok(restored.applyDialogueChoice('library', 0, 2, 0), '读档后应能从第 3 轮继续');
+
+  const store = fakeStore();
+  Save.saveRun(game, store);
+  const fromSave = GameCore.restore(Save.readRun(store).state);
+  assert.strictEqual(fromSave.dialogueRoundFor('library', 0), 2);
+  fromSave.applyDialogueChoice('library', 0, 2, 0);
+  fromSave.applyDialogueChoice('library', 0, 3, 0);
+  const final = fromSave.applyChoice('library', 0, 0);
+  assert.ok(final);
+  assert.strictEqual(fromSave.dialogueRoundFor('library', 0), 0, '整段结算后进度归零，重温从头开始');
+});
+
+// ---- #48 过程问答轮次校验：结算轮与乱序调用都被拒绝 ----
+
+test('过程问答拒绝结算轮（roundIndex=4）与乱序/越界调用（#48）', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 4, 0), null, '结算轮只能走 applyChoice');
+  assert.strictEqual(game.applyDialogueChoice('library', 0, -1, 0), null);
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 1, 0), null, '不能跳过第 0 轮');
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 1.5, 0), null);
+  assert.strictEqual(game.examScores.length, 0);
+  assert.strictEqual(game.week, 1);
+  assert.ok(game.applyDialogueChoice('library', 0, 0, 0));
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 4, 0), null);
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 2, 0), null, '不能跳过第 1 轮');
+  assert.strictEqual(game.dialogueRoundFor('library', 0), 1);
+});
+
+// ---- #49 过程问答沿用 applyEffects：特长与关系加成生效 ----
+
+test('过程问答走 applyEffects：陈屿学识 +2、林知夏人缘 +1、好感≥30 ×1.3（#49）', () => {
+  const chen = new GameCore('chen', { seedCode: SEED });
+  chen.applyDialogueChoice('library', 0, 0, 0);
+  const chenApplied = chen.applyDialogueChoice('library', 0, 1, 1); // 查阅资料：学识 +1
+  assert.deepStrictEqual(chenApplied.applied, { knowledge: 3 }, '陈屿在图书馆的学识收益应 +2');
+
+  const lin = new GameCore('lin', { seedCode: SEED });
+  lin.affinity.npc1 = 30;
+  lin.applyDialogueChoice('library', 0, 0, 0);
+  const linApplied = lin.applyDialogueChoice('library', 0, 1, 0); // 主动追问：人缘 +1
+  assert.deepStrictEqual(linApplied.applied, { social: 3 }, '林知夏人缘 +1 后叠加关系加成 ×1.3');
+});
+
 console.log(`\nAll ${passed} issue regression tests passed.`);

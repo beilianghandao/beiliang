@@ -300,6 +300,18 @@ function sanitizeStats(raw, fallback) {
   return stats;
 }
 
+// 过程问答进度：只保留 "scene:questIndex" 形式键与非负整数轮次，防止脏档把进度带歪
+function sanitizeDialogueProgress(value) {
+  const result = {};
+  if (!value || typeof value !== 'object') return result;
+  Object.keys(value).forEach(key => {
+    if (!/^[\w-]+:\d+$/.test(key)) return;
+    const round = Math.floor(Number(value[key]));
+    if (Number.isFinite(round) && round > 0) result[key] = Math.min(round, 8);
+  });
+  return result;
+}
+
 // 存档时可能正好停在某一题上：题目、已答选项和剩余时间都要留下，
 // 但计时器统一恢复成「暂停」——读档后重新开始计时，不能把离线时间算进去。
 function sanitizeExam(state) {
@@ -383,6 +395,7 @@ function normalizeRun(raw) {
 
   const normalizedState = {
     characterId: character.id,
+    dialogueProgress: sanitizeDialogueProgress(state.dialogueProgress),
     stats: sanitizeStats(state.stats, character.stats),
     energy: Math.round(clampNum(state.energy, 0, 100, 82)),
     semester,
