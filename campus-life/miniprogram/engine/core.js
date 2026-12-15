@@ -808,6 +808,7 @@ class GameCore {
       legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
       achievements: this.achievements.slice(),
       achievementLog: this.achievementLog.map(entry => ({ ...entry })),
+      pendingAchievements: this.pendingAchievements.slice(),
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
@@ -860,6 +861,11 @@ class GameCore {
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
     if (state.achievements !== undefined) core.achievements = state.achievements.slice();
     if (state.achievementLog !== undefined) core.achievementLog = state.achievementLog.map(item => ({ ...item }));
+    if (Array.isArray(state.pendingAchievements)) {
+      core.pendingAchievements = state.pendingAchievements
+        .filter(id => achievementById(id) && core.achievements.includes(id))
+        .filter((id, index, list) => list.indexOf(id) === index);
+    }
     if (state.energyLowReached !== undefined) core.energyLowReached = state.energyLowReached;
     if (state.bestExamScore !== undefined) core.bestExamScore = state.bestExamScore;
     if (state.perfectExams !== undefined) core.perfectExams = state.perfectExams;

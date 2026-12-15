@@ -396,4 +396,44 @@ test('没有任何成就数据也能安全恢复（旧档兼容）', () => {
   assert.strictEqual(restored.achievementLog.length, 0);
 });
 
+// ---- 待弹出的成就队列（issue #42） ----
+
+test('待弹出的成就队列随存档保留，读档后按解锁顺序继续弹出', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('library', 0, 0);
+  const before = game.pendingAchievements.slice();
+  assert.ok(before.length >= 1, '首次选择应解锁成就并进入队列');
+  Save.saveRun(game, store);
+  const run = Save.readRun(store);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.pendingAchievements, before);
+  const first = restored.consumePendingAchievement();
+  assert.strictEqual(first.id, before[0]);
+  assert.deepStrictEqual(restored.pendingAchievements, before.slice(1));
+});
+
+test('存档只保留已解锁且不重复的待弹出成就 id', () => {
+  const store = fakeStore();
+  const raw = bareRun();
+  raw.state.achievements = ['first-story'];
+  raw.state.pendingAchievements = ['first-story', 'ghost-achv', 'first-story'];
+  store.set(Save.RUN_KEY, raw);
+  const run = Save.readRun(store);
+  assert.deepStrictEqual(run.state.pendingAchievements, ['first-story']);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.pendingAchievements, ['first-story']);
+});
+
+test('旧存档缺少 pendingAchievements 字段时读档为空队列', () => {
+  const store = fakeStore();
+  const raw = bareRun();
+  delete raw.state.pendingAchievements;
+  store.set(Save.RUN_KEY, raw);
+  const run = Save.readRun(store);
+  assert.ok(run);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.pendingAchievements, []);
+});
+
 console.log(`\nAll ${passed} save & resume tests passed.`);

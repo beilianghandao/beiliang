@@ -339,6 +339,11 @@ function normalizeRun(raw) {
     if (achievementById(id) && !achievements.includes(id)) achievements.push(id);
   });
   const achievementLog = cloneObjects(state.achievementLog).filter(item => achievements.includes(item.id));
+  // 待弹出的成就飘条队列：只保留确实已解锁且不重复的成就 id
+  const pendingAchievements = [];
+  stringList(state.pendingAchievements).forEach(id => {
+    if (achievementById(id) && achievements.includes(id) && !pendingAchievements.includes(id)) pendingAchievements.push(id);
+  });
 
   const choiceLog = cloneObjects(state.choiceLog).slice(-RUN_MAX_CHOICES).map(item => ({
     ...item,
@@ -385,6 +390,7 @@ function normalizeRun(raw) {
     hiddenCleared: stringList(state.hiddenCleared),
     achievements,
     achievementLog,
+    pendingAchievements,
     energyLowReached: !!state.energyLowReached,
     bestExamScore: Math.round(clampNum(state.bestExamScore, 0, 100, 0)),
     perfectExams: Math.max(0, intOr(state.perfectExams, 0)),
