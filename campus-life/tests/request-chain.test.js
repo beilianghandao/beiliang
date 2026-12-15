@@ -6,6 +6,7 @@
 const assert = require('assert');
 const { NPCS, REQUESTS, CHAIN_EVENTS, STAT_META, EVENTS } = require('../miniprogram/data/content');
 const { GameCore } = require('../miniprogram/engine/core');
+const Save = require('../miniprogram/engine/save');
 
 const SEED = 'K7M2QX';
 const clockOf = characterId => new GameCore(characterId, SEED);
@@ -214,6 +215,29 @@ test('连锁事件的场景都接得到美术配置', () => {
     assert.ok(EVENTS[event.scene].art && EVENTS[event.scene].art.motif, `${event.id} 没有可用的场景插画`);
     assert.ok(event.speaker && event.place && event.level >= 1, event.id);
   });
+});
+
+// ============ 连锁事件队列的存读（issue #44） ============
+// pendingChains 是「连锁 id 的字符串数组」。存读两条链路曾经都把它当对象处理：
+// 写档按对象克隆会把字符串全丢掉，读档按对象展开会把 'roll-call' 变成字符索引对象。
+// 读档之后队列空了或者结构坏了，玩家就再也处理不了这些已经发作的后果。
+
+test('连锁事件队列存读一圈之后还在，还查得到、也处理得掉', () => {
+  const game = clockOf('lin');
+  game.applyChoice('classroom', 0, 2);        // 翘课：埋下 roll-call
+  game.pendingChains.push('roll-call');       // 模拟它已经到期、等着玩家处理
+  const state = JSON.parse(JSON.stringify(game.serialize()));
+
+  // 路径 A：走存档（刷新页面 / 继续游戏）
+  const run = Save.normalizeRun({ version: 1, savedAt: 0, state: JSON.parse(JSON.stringify(state)) });
+  assert.deepStrictEqual(run.state.pendingChains, ['roll-call'], '写档不能把连锁 id 丢掉');
+
+  // 路径 B：直接把 serialize() 交给 restore
+  const restored = GameCore.restore(state);
+  assert.deepStrictEqual(restored.pendingChains, ['roll-call'], '读档不能把连锁 id 展开成对象');
+  assert.deepStrictEqual(restored.pendingChainEvents().map(event => event.id), ['roll-call']);
+  assert.ok(restored.resolveChain('roll-call', 0), '读档后这条连锁还能被处理');
+  assert.deepStrictEqual(restored.pendingChains, []);
 });
 
 // ============ 汇总 ============

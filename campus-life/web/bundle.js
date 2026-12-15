@@ -2006,7 +2006,14 @@ class GameCore {
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
-    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    // pendingChains 是「连锁 id 的字符串数组」，不能当对象展开：
+    // 展开会把 'roll-call' 变成 {"0":"r","1":"o",...} 这种字符索引对象，
+    // resolveChain 按 id 查不到，就再也处理不了了（issue #44）。
+    // 只接受真实存在的连锁 id 字符串，非法元素过滤掉，不产生脏数据结构。
+    core.pendingChains = [];
+    (state.pendingChains || []).forEach(id => {
+      if (typeof id === 'string' && CHAIN_EVENTS[id] && !core.pendingChains.includes(id)) core.pendingChains.push(id);
+    });
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
@@ -2177,7 +2184,7 @@ modules['save'] = function(module, exports, require) {
  *
  * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
  */
-const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, semesterLabel } = require('content');
+const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, CHAIN_EVENTS, semesterLabel } = require('content');
 const { decodeSeed, encodeSeed } = require('random');
 const { achievementById } = require('achievements');
 
@@ -2461,6 +2468,18 @@ function cloneObjects(value) {
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
 }
 
+// 连锁事件 id 清洗：pendingChains 在引擎里是「连锁 id 的字符串数组」，
+// 写档时必须原样保留这些字符串——当成对象克隆会把它们全部丢掉，
+// 读档后已经到期、等你处理的连锁事件就凭空消失了（issue #44）。
+// 只保留真实存在的连锁 id 并去重，脏 id 顺手过滤掉。
+function normalizeChainIds(value) {
+  const result = [];
+  (Array.isArray(value) ? value : []).forEach(id => {
+    if (typeof id === 'string' && CHAIN_EVENTS[id] && !result.includes(id)) result.push(id);
+  });
+  return result;
+}
+
 function sanitizeStats(raw, fallback) {
   const stats = {};
   STAT_KEYS.forEach(key => {
@@ -2564,7 +2583,7 @@ function normalizeRun(raw) {
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),
-    pendingChains: cloneObjects(state.pendingChains),
+    pendingChains: normalizeChainIds(state.pendingChains),
     absoluteWeek,
     choiceLog,
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),

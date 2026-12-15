@@ -436,4 +436,44 @@ test('旧存档缺少 pendingAchievements 字段时读档为空队列', () => {
   assert.deepStrictEqual(restored.pendingAchievements, []);
 });
 
+// ============ 连锁事件队列（issue #44） ============
+// pendingChains 在引擎里是「连锁 id 的字符串数组」，存读两条链路都曾经把它当对象处理：
+// 写档时按对象克隆 → 字符串全被丢掉，读档后连锁凭空消失；
+// 读档时按对象展开 → 'roll-call' 变成 {"0":"r","1":"o",...}，resolveChain 永远查不到。
+
+test('带 pendingChains 的存档读回后，连锁事件还在，也还能被处理', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', SEED);
+  game.applyChoice('classroom', 0, 2);      // 翘课：埋下 roll-call
+  game.pendingChains.push('roll-call');     // 模拟它已经到期、等着玩家处理
+  Save.saveRun(game, store);
+
+  const run = Save.readRun(store);
+  assert.deepStrictEqual(run.state.pendingChains, ['roll-call'], '写档时不能把连锁 id 丢掉');
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.pendingChains, ['roll-call'], '读档时不能把连锁 id 展开成对象');
+  assert.deepStrictEqual(restored.pendingChainEvents().map(event => event.id), ['roll-call']);
+  assert.ok(restored.resolveChain('roll-call', 0), '读档后这条连锁还能被处理');
+  assert.deepStrictEqual(restored.pendingChains, []);
+});
+
+test('存档里混进非法的连锁 id 时会被过滤掉，不会留下脏结构', () => {
+  const store = fakeStore();
+  const raw = bareRun();
+  raw.state.pendingChains = ['roll-call', 'not-a-chain', 42, { id: 'roll-call' }];
+  store.set(Save.RUN_KEY, raw);
+  const run = Save.readRun(store);
+  assert.deepStrictEqual(run.state.pendingChains, ['roll-call']);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.pendingChains, ['roll-call']);
+});
+
+test('直接 restore 一份脏存档时，非法连锁 id 不会变成字符索引对象', () => {
+  const game = new GameCore('lin', SEED);
+  const state = JSON.parse(JSON.stringify(game.serialize()));
+  state.pendingChains = ['roll-call', 'not-a-chain'];
+  const restored = GameCore.restore(state);
+  assert.deepStrictEqual(restored.pendingChains, ['roll-call']);
+});
+
 console.log(`\nAll ${passed} save & resume tests passed.`);
