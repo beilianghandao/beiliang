@@ -46,6 +46,7 @@
     <canvas wx:if="{{modal === 'scene' || modal === 'quest' || modal === 'reply' || modal === 'request' || modal === 'chain'}}" id="scene-full-art" type="2d" class="scene-full-art"></canvas>
 
     <view wx:if="{{modal === 'scene'}}" class="story-panel scene-panel">
+      <view class="panel-close" bindtap="closeStory" aria-label="关闭">×</view>
       <view class="story-visual" style="background:linear-gradient(130deg,{{scene.art.sky[0]}},{{scene.art.sky[1]}})"><view class="story-place">{{scene.place}}</view><view class="scene-title-over">{{scene.name}}</view><view class="story-lines"></view></view>
       <view class="story-content">
         <view class="story-kicker">SCENE · {{semesterName}}</view>
@@ -76,6 +77,7 @@
     </view>
 
     <view wx:if="{{modal === 'quest'}}" class="story-panel">
+      <view class="panel-close" bindtap="closeStory" aria-label="关闭">×</view>
       <view class="story-visual" style="background:linear-gradient(130deg,{{scene.art.sky[0]}},{{scene.art.sky[1]}})"><view class="story-place">{{scene.place}}</view><view class="story-symbol">{{scene.avatar}}</view><view class="story-lines"></view></view>
       <view class="story-content">
         <view class="story-kicker">{{questHidden ? 'HIDDEN SCENE · 只有这一周目才看得到' : 'CAMPUS STORY · ' + (questDone ? 'REPLAY' : 'NEW')}}{{questRounds > 1 ? ' · 第 ' + questRound + ' / ' + questRounds + ' 轮' : ''}} · {{semesterName}} 第{{weekLabel}}周</view>
@@ -91,6 +93,7 @@
     </view>
 
     <view wx:if="{{modal === 'request'}}" class="story-panel">
+      <view class="panel-close" bindtap="closeStory" aria-label="关闭">×</view>
       <view class="story-visual" style="background:linear-gradient(130deg,{{requestScene.art.sky[0]}},{{requestScene.art.sky[1]}})"><view class="story-place">{{requestScene.place}}</view><view class="story-symbol">{{requestInitial}}</view><view class="story-lines"></view></view>
       <view class="story-content">
         <view class="story-kicker">INCOMING REQUEST · {{semesterName}}</view>
@@ -105,6 +108,7 @@
     </view>
 
     <view wx:if="{{modal === 'chain'}}" class="story-panel">
+      <view class="panel-close" bindtap="closeStory" aria-label="关闭">×</view>
       <view class="story-visual" style="background:linear-gradient(130deg,{{chainScene.art.sky[0]}},{{chainScene.art.sky[1]}})"><view class="story-place">{{chain.place}}</view><view class="story-symbol">{{chainInitial}}</view><view class="story-lines"></view></view>
       <view class="story-content">
         <view class="story-kicker">CONSEQUENCE · 连锁第 {{chain.level}} 级</view>

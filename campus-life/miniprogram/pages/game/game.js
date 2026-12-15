@@ -659,6 +659,14 @@ Page({
     });
   },
 
+  // 场景 / 任务 / 请求 / 连锁面板都可以直接关掉回到校园：不消耗周次、不写日志
+  closeStory() {
+    if (this.panelLocked()) return;
+    if (!['scene', 'quest', 'request', 'chain'].includes(this.data.modal)) return;
+    this.world.setInput(0, 0);
+    this.setData({ modal: '' });
+  },
+
   closeReply() {
     this.core.examReady ? this.showExamIntro() : this.setData({ modal: '' });
     // 关掉这段回复，再把排队中的提示放出来

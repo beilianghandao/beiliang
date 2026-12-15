@@ -429,6 +429,16 @@ function artCanvas(art) {
 
 // 选择日志：随时翻看做过哪些选择、影响了什么
 const logLink = '<button class="panel-link" data-action="log">查看选择日志 ›</button>';
+// 场景 / 任务 / 请求 / 连锁面板统一的关闭按钮：随时能退回校园，不消耗周次
+const panelClose = '<button class="panel-close" data-action="close" aria-label="关闭面板" title="关闭">×</button>';
+// 这些面板允许用 Esc / 点击空白关闭；考试与结局页不允许误触退出
+const DISMISSABLE_MODALS = ['scene', 'quest', 'request', 'chain', 'events', 'guide', 'achv', 'cause', 'semester'];
+function dismissCurrentPanel() {
+  if (!modal) return;
+  if (modal === 'log') { closeLog(); return; }
+  if (!DISMISSABLE_MODALS.includes(modal)) return;
+  closeModal(); updateHUD(); flushNotice();
+}
 
 function showReply(html = replyHtml) {
   replyHtml = html;
@@ -472,7 +482,7 @@ function showScene(id) {
   const request = npc ? core.pendingRequestFor(npc.id) : null;
   const affinity = npc ? core.affinityOf(npc.id) : 0;
   const tier = npc ? core.affinityTierOf(npc.id) : { name: '生疏', color: '#9a958a' };
-  openModal('scene', `${artCanvas(scene.art)}<article class="story-panel scene-panel float-panel">
+  openModal('scene', `${artCanvas(scene.art)}<article class="story-panel scene-panel float-panel">${panelClose}
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${scene.place}</div><div class="scene-title-over">${scene.name}</div><div class="story-lines"></div></div>
     <div class="story-content">
       <div class="story-kicker">SCENE · ${core.semesterName}</div>
@@ -526,7 +536,7 @@ function showQuest(index, keepRound) {
   const footer = isFinal
     ? '选择没有标准答案，它会塑造独一无二的你 —— 每一次选择都会写进「因」面板'
     : `过程问答 ${roundIndex + 1} / ${total} · 这一轮只小幅影响属性，最后才结算整段故事`;
-  openModal('quest', `${artCanvas(scene.art)}<article class="story-panel float-panel">
+  openModal('quest', `${artCanvas(scene.art)}<article class="story-panel float-panel">${panelClose}
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${scene.place}</div><div class="story-symbol">${scene.avatar}</div><div class="story-lines"></div></div>
     <div class="story-content"><div class="story-kicker">${hidden ? 'HIDDEN SCENE · 只有这一周目才看得到' : `CAMPUS STORY · ${done ? 'REPLAY' : 'NEW'}`}${roundTag} · ${core.semesterName} 第${Math.min(core.week, 4)}周</div>
       <h2 class="story-title">${quest.title}</h2>
@@ -564,7 +574,7 @@ function showRequest(request) {
   activeRequest = request;
   const scene = EVENTS[npc.event];
   const tier = core.affinityTierOf(npc.id);
-  openModal('request', `${artCanvas(scene.art)}<article class="story-panel float-panel">
+  openModal('request', `${artCanvas(scene.art)}<article class="story-panel float-panel">${panelClose}
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${scene.place}</div><div class="story-symbol">${npc.name.charAt(0)}</div><div class="story-lines"></div></div>
     <div class="story-content">
       <div class="story-kicker">INCOMING REQUEST · ${core.semesterName}</div>
@@ -583,7 +593,7 @@ function showChain(event) {
   const scene = EVENTS[event.scene];
   const chainNpc = npcByEvent[event.scene];
   if (chainNpc) preloadStandees([chainNpc.id]);
-  openModal('chain', `${artCanvas(scene.art)}<article class="story-panel float-panel">
+  openModal('chain', `${artCanvas(scene.art)}<article class="story-panel float-panel">${panelClose}
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${event.place}</div><div class="story-symbol">${event.speaker.charAt(0)}</div><div class="story-lines"></div></div>
     <div class="story-content">
       <div class="story-kicker">CONSEQUENCE · 连锁第 ${event.level} 级</div>
@@ -1114,7 +1124,15 @@ modalContent.addEventListener('click', event => {
   if (action === 'restart-ending') { Save.clearRun(); location.reload(); }
 });
 
+// 点空白 / 全屏插画区域关掉当前面板（面板内部点击不受影响）
+modalMask.addEventListener('click', event => {
+  if (performance.now() < swapGuard) return;
+  if (event.target.closest && event.target.closest('.story-panel, .reply-panel, .small-panel, .ending-panel')) return;
+  dismissCurrentPanel();
+});
+
 window.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { dismissCurrentPanel(); return; }
   if (!world || modal) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd'].includes(key)) { event.preventDefault(); world.setKey(key, true); }
