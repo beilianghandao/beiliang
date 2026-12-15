@@ -1372,6 +1372,7 @@ class GameCore {
       choice: entry.choice || '',
       effects: entry.effects || {},
       affinity: entry.affinity || null,
+      emotion: entry.emotion || null,
       tags: entry.tags || [],
       note: entry.note || '',
       consequences: entry.consequences || [],
@@ -1602,9 +1603,35 @@ class GameCore {
     return Math.round(choice.affinity * factor);
   }
 
+  /* NPC 情绪反馈：根据这次选择带来的好感变化 / 属性增减，推出 NPC 的赞同、迟疑或失望。
+     好感变化最直接（请求答应 / 拒绝）；没有好感变化时，再看付出与收获是否对等。 */
+  buildEmotion(effects = {}, affinityDelta = 0, npcName = '') {
+    const name = npcName || '对方';
+    let key;
+    if (affinityDelta > 0) key = 'agree';
+    else if (affinityDelta < 0) key = 'disappoint';
+    else {
+      let gain = 0, cost = 0, moodDelta = 0;
+      Object.keys(effects || {}).forEach(stat => {
+        const value = Number(effects[stat]) || 0;
+        if (stat === 'mood') moodDelta += value;
+        if (value >= 0) gain += value;
+        else cost += -value;
+      });
+      if (moodDelta < 0 || (gain === 0 && cost > 0)) key = 'disappoint';
+      else if (gain === 0 || (cost >= 10 && cost >= gain)) key = 'hesitate';
+      else key = 'agree';
+    }
+    const table = {
+      agree: { label: '赞同', icon: '👍', text: `${name}赞同你的选择` },
+      hesitate: { label: '迟疑', icon: '🤔', text: `${name}迟疑了一下` },
+      disappoint: { label: '失望', icon: '😔', text: `${name}看起来有些失望` }
+    };
+    return { key, ...table[key] };
+  }
+
   // 统一结算属性/精力，角色特长与好感度加成都收在这里
-  applyEffects(effects, options = {}) {
-    const { sceneId = null, factor = 1, npcId = null } = options;
+  applyEffects(effects, options = {}) {    const { sceneId = null, factor = 1, npcId = null } = options;
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
@@ -1688,15 +1715,17 @@ class GameCore {
     this.resolvedRequests.push(requestId);
     const total = relation.total;
     const name = relation.name;
+    const emotion = this.buildEmotion(applied, delta, name);
     this.log.unshift(`你${delta >= 0 ? '答应了' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
     this.markTimeline('request', `你${delta >= 0 ? '答应了' : '拒绝了'}${name}的请求`, def.title, delta >= 0 ? 'warm' : 'cold');
     this.pushLog({
       type: 'request', title: def.title, sceneName: name, speaker: name,
       choice: choice.text, effects: applied, tags: effectTags(applied),
       affinity: { npc: item.npc, name, delta, total, accepted: delta > 0 },
+      emotion,
       note: delta >= 0 ? '答应下来，关系往前走了一步。' : '拒绝也会被记住，关系往后退了一步。'
     });
-    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: relation.tier, accepted: delta > 0 };
+    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: relation.tier, accepted: delta > 0, emotion };
   }
 
   npcName(npcId) {
@@ -1755,14 +1784,16 @@ class GameCore {
     const choice = def.choices[choiceIndex];
     if (!choice) return null;
     const applied = this.applyEffects(choice.effects);
+    const emotion = this.buildEmotion(applied, 0, def.speaker || '');
     this.pendingChains.splice(index, 1);
     this.log.unshift(`处理了「${def.title}」。`);
     this.pushLog({
       type: 'chain', title: def.title, sceneName: def.place, speaker: def.speaker,
       choice: choice.text, effects: applied, tags: effectTags(applied),
+      emotion,
       note: '这是之前某个选择滚出来的后果，你刚刚给它收了尾。'
     });
-    return { reply: choice.reply, applied, event: def };
+    return { reply: choice.reply, applied, event: def, emotion };
   }
 
   // ============ 主流程 ============
@@ -1795,9 +1826,10 @@ class GameCore {
       else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
     });
     if (this.energy < 20) this.energyLowReached = true;
+    const emotion = this.buildEmotion(applied, 0, scene.speaker);
     this.checkAchievements();
 
-    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length };
+    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length, emotion };
   }
 
   applyChoice(sceneId, questIndex, choiceIndex) {
@@ -1818,6 +1850,7 @@ class GameCore {
     const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
     // 和这个人共处的日常，也算进关系里
     const relation = this.applySceneAffinity(npc, choice, factor);
+    const emotion = this.buildEmotion(applied, relation ? relation.delta : 0, scene.speaker);
     if (this.character.id === 'su' && !this.visited[key]) this.stats.mood = clamp(this.stats.mood + 2);
     if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
@@ -1832,6 +1865,7 @@ class GameCore {
       type: hidden ? 'hidden' : 'quest',
       scene: sceneId, sceneName: scene.name, title: quest.title, speaker: scene.speaker,
       choice: choice.text, effects: applied, tags: effectTags(applied),
+      emotion,
       repeat,
       note: hidden ? `隐藏事件 · ${quest.title}` : ''
     });
@@ -1854,7 +1888,7 @@ class GameCore {
     const fired = this.collectTriggers();
     const request = this.scheduleRequest();
     this.checkAchievements();
-    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, relation, logId: record.id, hidden: hidden ? quest : null };
+    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, relation, emotion, logId: record.id, hidden: hidden ? quest : null };
   }
 
   startExam(now = 0) {
@@ -2879,7 +2913,7 @@ function standeeTexture(id, view) {
     }
     const sp = matteStandee(img); if (sp) _standeeCache[key] = sp;
   };
-  img.src = STANDEE_SRC + id + '_standee' + suffix + '.png';
+  img.src = STANDEE_SRC + id + '_standee' + suffix + '.png?v=14';
   return null;
 }
 
@@ -2907,7 +2941,7 @@ function walkTexture(id, n, view) {
   // 侧面沿用旧命名；正面 / 背面加 f / b 后缀，各自是独立素材
   const tail = v === 'front' ? '_walk_f' + n : v === 'back' ? '_walk_b' + n : '_walk' + n;
   // 换图后必须带版本串：预览面板会按 URL 缓存旧图，导致「站着是新形象、一走还是旧图」
-  img.src = STANDEE_SRC + id + tail + '.png?v=13';
+  img.src = STANDEE_SRC + id + tail + '.png?v=14';
   return null;
 }
 
@@ -4250,6 +4284,9 @@ class CampusRenderer {
       // 主动找上门来的 NPC 画在它当下的位置，而不是出生点
       const live = this.npcPositions && this.npcPositions[n.id];
       const person = live ? { ...n, x: live.x, y: live.y, moving: live.moving, facing: live.facing } : n;
+      // 视野外的 NPC 先不画：贴图等镜头走近再开始加载，首屏不必拉全员的立绘
+      if (person.x < this.camera.x - 160 || person.x > this.camera.x + this.width + 160
+        || person.y < this.camera.y - 260 || person.y > this.camera.y + this.height + 160) return;
       objects.push({ y: person.y, draw: () => this.drawPerson(ctx, person, false, time) });
     });
     objects.push({ y: 850, draw: () => this.drawFountain(ctx) });
@@ -4485,19 +4522,170 @@ module.exports = { CampusRenderer, drawSceneArt, preloadStandees };
 modules['world'] = function(module, exports, require) {
 const { BUILDINGS, NPCS } = require('content');
 
+const MAP_WIDTH = 2400;
+const MAP_HEIGHT = 1600;
+// 点击寻路用的网格：20px 一格，整张地图 120 × 80 = 9600 格，BFS 足够快
+const CELL = 20;
+const COLS = Math.ceil(MAP_WIDTH / CELL);
+const ROWS = Math.ceil(MAP_HEIGHT / CELL);
+
 class CampusWorld {
   constructor() {
     this.player = { x: 1370, y: 1020, facing: 'down', moving: false };
     this.input = { x: 0, y: 0 };
     this.keys = {};
     this.target = null;
+    this.path = null;       // 点击寻路得到的路点数组（按顺序走）
+    this.pathIndex = 0;
+    this.stuckMs = 0;       // 连续被挡住的时间，超过阈值就放弃目标，避免原地踏步
     this.nearby = null;
     this.visitors = {};   // 主动找上门来的 NPC：id -> { x, y, npc, state }
   }
 
-  setInput(x, y) { this.input.x = x; this.input.y = y; this.target = null; }
+  setInput(x, y) { this.input.x = x; this.input.y = y; this.clearTarget(); }
   setKey(key, pressed) { this.keys[key] = pressed; }
-  setTarget(x, y) { this.target = { x, y }; }
+
+  clearTarget() {
+    this.target = null;
+    this.path = null;
+    this.pathIndex = 0;
+    this.stuckMs = 0;
+  }
+
+  /* 点击寻路：目标点在建筑里 / 地图外时先吸附到最近的可走格，
+     再用 BFS 绕开建筑找一条可达路径；实在不可达就清掉目标，绝不让角色原地踏步。 */
+  setTarget(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) { this.clearTarget(); return false; }
+    const startCell = this.nearestWalkableCell(
+      Math.floor(this.player.x / CELL), Math.floor(this.player.y / CELL)
+    );
+    const goalCell = this.nearestWalkableCell(
+      Math.floor(x / CELL), Math.floor(y / CELL)
+    );
+    if (!startCell || !goalCell) { this.clearTarget(); return false; }
+
+    const cells = this.findPathCells(startCell, goalCell);
+    if (!cells) { this.clearTarget(); return false; }
+
+    const walkableTarget = !this.collides(x, y);
+    const finalPoint = walkableTarget
+      ? { x, y }
+      : { x: goalCell.cx * CELL + CELL / 2, y: goalCell.cy * CELL + CELL / 2 };
+    const points = cells.map(cell => ({ x: cell.cx * CELL + CELL / 2, y: cell.cy * CELL + CELL / 2 }));
+    points.push(finalPoint);
+
+    this.path = this.smoothPath(points);
+    this.pathIndex = 0;
+    this.target = finalPoint;
+    this.stuckMs = 0;
+    return true;
+  }
+
+  cellIndex(cx, cy) { return cy * COLS + cx; }
+
+  inBoundsCell(cx, cy) { return cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS; }
+
+  walkableCell(cx, cy) {
+    if (!this.inBoundsCell(cx, cy)) return false;
+    return !this.collides(cx * CELL + CELL / 2, cy * CELL + CELL / 2);
+  }
+
+  // 从给定格子出发（先夹回地图内），BFS 找最近的可走格
+  nearestWalkableCell(cx, cy) {
+    const startX = Math.max(0, Math.min(COLS - 1, cx));
+    const startY = Math.max(0, Math.min(ROWS - 1, cy));
+    if (this.walkableCell(startX, startY)) return { cx: startX, cy: startY };
+    const total = COLS * ROWS;
+    const seen = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0, tail = 0;
+    const startIndex = this.cellIndex(startX, startY);
+    queue[tail++] = startIndex; seen[startIndex] = 1;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (head < tail) {
+      const current = queue[head++];
+      const x = current % COLS;
+      const y = (current - x) / COLS;
+      if (this.walkableCell(x, y)) return { cx: x, cy: y };
+      for (let i = 0; i < dirs.length; i++) {
+        const nx = x + dirs[i][0], ny = y + dirs[i][1];
+        if (!this.inBoundsCell(nx, ny)) continue;
+        const next = this.cellIndex(nx, ny);
+        if (seen[next]) continue;
+        seen[next] = 1; queue[tail++] = next;
+      }
+    }
+    return null;
+  }
+
+  // 网格 BFS 最短路（四向），返回格点序列；不可达返回 null
+  findPathCells(start, goal) {
+    if (!this.walkableCell(start.cx, start.cy) || !this.walkableCell(goal.cx, goal.cy)) return null;
+    const total = COLS * ROWS;
+    const prev = new Int32Array(total).fill(-1);
+    const queue = new Int32Array(total);
+    let head = 0, tail = 0;
+    const startIndex = this.cellIndex(start.cx, start.cy);
+    const goalIndex = this.cellIndex(goal.cx, goal.cy);
+    prev[startIndex] = startIndex;
+    queue[tail++] = startIndex;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (head < tail) {
+      const current = queue[head++];
+      if (current === goalIndex) break;
+      const x = current % COLS;
+      const y = (current - x) / COLS;
+      for (let i = 0; i < dirs.length; i++) {
+        const nx = x + dirs[i][0], ny = y + dirs[i][1];
+        if (!this.inBoundsCell(nx, ny)) continue;
+        const next = this.cellIndex(nx, ny);
+        if (prev[next] !== -1 || !this.walkableCell(nx, ny)) continue;
+        prev[next] = current;
+        queue[tail++] = next;
+      }
+    }
+    if (prev[goalIndex] === -1) return null;
+    const cells = [];
+    let cursor = goalIndex;
+    while (cursor !== startIndex) {
+      const x = cursor % COLS;
+      const y = (cursor - x) / COLS;
+      cells.push({ cx: x, cy: y });
+      cursor = prev[cursor];
+    }
+    cells.push({ cx: start.cx, cy: start.cy });
+    cells.reverse();
+    return cells;
+  }
+
+  // 线段上没有任何碰撞采样点
+  lineClear(ax, ay, bx, by) {
+    const distance = Math.hypot(bx - ax, by - ay);
+    if (distance < 0.001) return !this.collides(bx, by);
+    const steps = Math.max(1, Math.ceil(distance / 8));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      if (this.collides(ax + (bx - ax) * t, ay + (by - ay) * t)) return false;
+    }
+    return true;
+  }
+
+  // 拉直多余的路点：能直线走到更远的路点就不必逐格拐
+  smoothPath(points) {
+    if (!points.length) return [];
+    const result = [];
+    let from = { x: this.player.x, y: this.player.y };
+    for (let i = 0; i < points.length; i++) {
+      let far = i;
+      for (let j = points.length - 1; j > i; j--) {
+        if (this.lineClear(from.x, from.y, points[j].x, points[j].y)) { far = j; break; }
+      }
+      result.push(points[far]);
+      from = points[far];
+      i = far;
+    }
+    return result;
+  }
 
   // 让 NPC 离开原来的位置，过来找你
   sendNpc(npcId) {
@@ -4564,15 +4752,36 @@ class CampusWorld {
     if (this.keys.ArrowRight || this.keys.d) x += 1;
     if (this.keys.ArrowUp || this.keys.w) y -= 1;
     if (this.keys.ArrowDown || this.keys.s) y += 1;
+
     if (this.target) {
-      const dx = this.target.x - this.player.x;
-      const dy = this.target.y - this.player.y;
-      const distance = Math.hypot(dx, dy);
-      if (distance < 10) this.target = null;
-      else { x = dx / distance; y = dy / distance; }
+      if (this.path && this.path.length) {
+        // 到了当前路点就换下一个
+        while (this.pathIndex < this.path.length) {
+          const waypoint = this.path[this.pathIndex];
+          if (Math.hypot(waypoint.x - this.player.x, waypoint.y - this.player.y) < 6) this.pathIndex += 1;
+          else break;
+        }
+        if (this.pathIndex >= this.path.length) this.clearTarget();
+        else {
+          const waypoint = this.path[this.pathIndex];
+          const dx = waypoint.x - this.player.x;
+          const dy = waypoint.y - this.player.y;
+          const distance = Math.hypot(dx, dy);
+          x = dx / distance; y = dy / distance;
+        }
+      } else {
+        const dx = this.target.x - this.player.x;
+        const dy = this.target.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 10) this.clearTarget();
+        else { x = dx / distance; y = dy / distance; }
+      }
     }
+
     const length = Math.hypot(x, y);
     this.player.moving = length > .08;
+    const beforeX = this.player.x;
+    const beforeY = this.player.y;
     if (length > 0) {
       x /= Math.max(1, length); y /= Math.max(1, length);
       const speed = 220 * Math.min(delta, 40) / 1000;
@@ -4586,6 +4795,18 @@ class CampusWorld {
       if (ax > ay * 1.18) this.player.facing = x > 0 ? 'right' : 'left';
       else if (ay > ax * 1.18) this.player.facing = y > 0 ? 'down' : 'up';
     }
+
+    // 兜底：带目标却连续被挡住（例如地图被改坏或落点极其刁钻），超过 400ms 就放弃
+    if (this.target) {
+      const moved = Math.hypot(this.player.x - beforeX, this.player.y - beforeY);
+      if (moved < 0.3) this.stuckMs += Math.min(delta, 40);
+      else this.stuckMs = 0;
+      if (this.stuckMs > 400) {
+        this.clearTarget();
+        this.player.moving = false;
+      }
+    }
+
     this.nearby = this.findNearby();
     return this.nearby;
   }

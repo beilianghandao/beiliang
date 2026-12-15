@@ -194,7 +194,7 @@ function standeeTexture(id, view) {
     }
     const sp = matteStandee(img); if (sp) _standeeCache[key] = sp;
   };
-  img.src = STANDEE_SRC + id + '_standee' + suffix + '.png';
+  img.src = STANDEE_SRC + id + '_standee' + suffix + '.png?v=14';
   return null;
 }
 
@@ -222,7 +222,7 @@ function walkTexture(id, n, view) {
   // 侧面沿用旧命名；正面 / 背面加 f / b 后缀，各自是独立素材
   const tail = v === 'front' ? '_walk_f' + n : v === 'back' ? '_walk_b' + n : '_walk' + n;
   // 换图后必须带版本串：预览面板会按 URL 缓存旧图，导致「站着是新形象、一走还是旧图」
-  img.src = STANDEE_SRC + id + tail + '.png?v=13';
+  img.src = STANDEE_SRC + id + tail + '.png?v=14';
   return null;
 }
 
@@ -1565,6 +1565,9 @@ class CampusRenderer {
       // 主动找上门来的 NPC 画在它当下的位置，而不是出生点
       const live = this.npcPositions && this.npcPositions[n.id];
       const person = live ? { ...n, x: live.x, y: live.y, moving: live.moving, facing: live.facing } : n;
+      // 视野外的 NPC 先不画：贴图等镜头走近再开始加载，首屏不必拉全员的立绘
+      if (person.x < this.camera.x - 160 || person.x > this.camera.x + this.width + 160
+        || person.y < this.camera.y - 260 || person.y > this.camera.y + this.height + 160) return;
       objects.push({ y: person.y, draw: () => this.drawPerson(ctx, person, false, time) });
     });
     objects.push({ y: 850, draw: () => this.drawFountain(ctx) });

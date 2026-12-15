@@ -214,6 +214,7 @@ class GameCore {
       choice: entry.choice || '',
       effects: entry.effects || {},
       affinity: entry.affinity || null,
+      emotion: entry.emotion || null,
       tags: entry.tags || [],
       note: entry.note || '',
       consequences: entry.consequences || [],
@@ -444,9 +445,35 @@ class GameCore {
     return Math.round(choice.affinity * factor);
   }
 
+  /* NPC 情绪反馈：根据这次选择带来的好感变化 / 属性增减，推出 NPC 的赞同、迟疑或失望。
+     好感变化最直接（请求答应 / 拒绝）；没有好感变化时，再看付出与收获是否对等。 */
+  buildEmotion(effects = {}, affinityDelta = 0, npcName = '') {
+    const name = npcName || '对方';
+    let key;
+    if (affinityDelta > 0) key = 'agree';
+    else if (affinityDelta < 0) key = 'disappoint';
+    else {
+      let gain = 0, cost = 0, moodDelta = 0;
+      Object.keys(effects || {}).forEach(stat => {
+        const value = Number(effects[stat]) || 0;
+        if (stat === 'mood') moodDelta += value;
+        if (value >= 0) gain += value;
+        else cost += -value;
+      });
+      if (moodDelta < 0 || (gain === 0 && cost > 0)) key = 'disappoint';
+      else if (gain === 0 || (cost >= 10 && cost >= gain)) key = 'hesitate';
+      else key = 'agree';
+    }
+    const table = {
+      agree: { label: '赞同', icon: '👍', text: `${name}赞同你的选择` },
+      hesitate: { label: '迟疑', icon: '🤔', text: `${name}迟疑了一下` },
+      disappoint: { label: '失望', icon: '😔', text: `${name}看起来有些失望` }
+    };
+    return { key, ...table[key] };
+  }
+
   // 统一结算属性/精力，角色特长与好感度加成都收在这里
-  applyEffects(effects, options = {}) {
-    const { sceneId = null, factor = 1, npcId = null } = options;
+  applyEffects(effects, options = {}) {    const { sceneId = null, factor = 1, npcId = null } = options;
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
@@ -530,15 +557,17 @@ class GameCore {
     this.resolvedRequests.push(requestId);
     const total = relation.total;
     const name = relation.name;
+    const emotion = this.buildEmotion(applied, delta, name);
     this.log.unshift(`你${delta >= 0 ? '答应了' : '拒绝了'}「${def.title}」，与${name}的好感 ${delta >= 0 ? '+' : ''}${delta}（当前 ${total}）。`);
     this.markTimeline('request', `你${delta >= 0 ? '答应了' : '拒绝了'}${name}的请求`, def.title, delta >= 0 ? 'warm' : 'cold');
     this.pushLog({
       type: 'request', title: def.title, sceneName: name, speaker: name,
       choice: choice.text, effects: applied, tags: effectTags(applied),
       affinity: { npc: item.npc, name, delta, total, accepted: delta > 0 },
+      emotion,
       note: delta >= 0 ? '答应下来，关系往前走了一步。' : '拒绝也会被记住，关系往后退了一步。'
     });
-    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: relation.tier, accepted: delta > 0 };
+    return { reply: choice.reply, applied, affinity: delta, total, npc: item.npc, tier: relation.tier, accepted: delta > 0, emotion };
   }
 
   npcName(npcId) {
@@ -597,14 +626,16 @@ class GameCore {
     const choice = def.choices[choiceIndex];
     if (!choice) return null;
     const applied = this.applyEffects(choice.effects);
+    const emotion = this.buildEmotion(applied, 0, def.speaker || '');
     this.pendingChains.splice(index, 1);
     this.log.unshift(`处理了「${def.title}」。`);
     this.pushLog({
       type: 'chain', title: def.title, sceneName: def.place, speaker: def.speaker,
       choice: choice.text, effects: applied, tags: effectTags(applied),
+      emotion,
       note: '这是之前某个选择滚出来的后果，你刚刚给它收了尾。'
     });
-    return { reply: choice.reply, applied, event: def };
+    return { reply: choice.reply, applied, event: def, emotion };
   }
 
   // ============ 主流程 ============
@@ -637,9 +668,10 @@ class GameCore {
       else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
     });
     if (this.energy < 20) this.energyLowReached = true;
+    const emotion = this.buildEmotion(applied, 0, scene.speaker);
     this.checkAchievements();
 
-    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length };
+    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length, emotion };
   }
 
   applyChoice(sceneId, questIndex, choiceIndex) {
@@ -660,6 +692,7 @@ class GameCore {
     const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
     // 和这个人共处的日常，也算进关系里
     const relation = this.applySceneAffinity(npc, choice, factor);
+    const emotion = this.buildEmotion(applied, relation ? relation.delta : 0, scene.speaker);
     if (this.character.id === 'su' && !this.visited[key]) this.stats.mood = clamp(this.stats.mood + 2);
     if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
@@ -674,6 +707,7 @@ class GameCore {
       type: hidden ? 'hidden' : 'quest',
       scene: sceneId, sceneName: scene.name, title: quest.title, speaker: scene.speaker,
       choice: choice.text, effects: applied, tags: effectTags(applied),
+      emotion,
       repeat,
       note: hidden ? `隐藏事件 · ${quest.title}` : ''
     });
@@ -696,7 +730,7 @@ class GameCore {
     const fired = this.collectTriggers();
     const request = this.scheduleRequest();
     this.checkAchievements();
-    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, relation, logId: record.id, hidden: hidden ? quest : null };
+    return { reply: choice.reply, applied, repeat, examReady: this.examReady, chained, fired, request, relation, emotion, logId: record.id, hidden: hidden ? quest : null };
   }
 
   startExam(now = 0) {

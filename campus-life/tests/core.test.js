@@ -691,4 +691,43 @@ test('存档：清空后回到第一周目状态', () => {
   assert.strictEqual(Save.defaultLegacy(meta), null, '没走完过任何一局时没有可继承的东西');
 });
 
+test('点击建筑内部区域会自动绕路到最近可达点，不会原地踏步', () => {
+  const world = new CampusWorld();
+  world.player.x = 1370; world.player.y = 1020;
+  const ok = world.setTarget(1130, 200); // 图书馆内部
+  assert.strictEqual(ok, true, '应当能算出绕行路径');
+  assert.ok(Array.isArray(world.path) && world.path.length > 0);
+  let frames = 0;
+  while (world.target && frames < 3000) { world.update(16); frames++; }
+  assert.strictEqual(world.target, null, '到达后目标应清空');
+  assert.strictEqual(world.player.moving, false, '到达后不能还在原地走');
+  assert.strictEqual(world.collides(world.player.x, world.player.y), false, '不能停在碰撞区里');
+  assert.ok(frames < 3000, '不能无限卡墙');
+
+  const edge = new CampusWorld();
+  edge.setTarget(-500, -500); // 地图外
+  for (let i = 0; i < 3000 && edge.target; i++) edge.update(16);
+  assert.strictEqual(edge.target, null, '点地图外也应结束寻路');
+  assert.strictEqual(edge.player.moving, false);
+});
+
+test('选择后 NPC 会给出赞同 / 迟疑 / 失望的情绪反馈', () => {
+  const hesitant = new GameCore('lin', SEED);
+  const step = hesitant.applyChoice('library', 0, 0); // 学识 +8、精力 -12：付出大于收获 → 迟疑
+  assert.strictEqual(step.emotion.key, 'hesitate');
+  assert.strictEqual(step.emotion.label, '迟疑');
+  assert.strictEqual(hesitant.choiceLog[hesitant.choiceLog.length - 1].emotion.key, 'hesitate', '情绪要写进因果记录');
+
+  const agreeing = new GameCore('lin', SEED);
+  const agreeStep = agreeing.applyChoice('library', 0, 1); // 人缘 +6、学识 +3、精力 -6 → 赞同
+  assert.strictEqual(agreeStep.emotion.key, 'agree');
+  assert.strictEqual(agreeStep.emotion.label, '赞同');
+
+  const request = agreeing.pendingRequests()[0];
+  assert.ok(request, '行动后应当有请求上门');
+  const rejected = agreeing.resolveRequest(request.id, 1);
+  assert.strictEqual(rejected.emotion.key, 'disappoint');
+  assert.strictEqual(rejected.emotion.label, '失望');
+});
+
 console.log(`\nAll ${passed} gameplay tests passed.`);

@@ -225,6 +225,37 @@ test('使用说明里说的测试文件数量是真的', () => {
   assert.ok(usage.includes(`${testFiles.length} 个玩法回归测试文件`), `使用说明应当写 ${testFiles.length} 个测试文件`);
 });
 
+test('角色头像已压缩成小缩略图，不再把 1MB 级原图当小头像用', () => {
+  ['web/assets/characters', 'miniprogram/assets/characters'].forEach(dir => {
+    const files = fs.readdirSync(path.join(root, dir)).filter(file => file.endsWith('_avatar.png'));
+    assert.ok(files.length >= 12, `${dir} 应当有 12 个头像`);
+    files.forEach(file => {
+      const bytes = fs.statSync(path.join(root, dir, file)).size;
+      assert.ok(bytes <= 60 * 1024, `${dir}/${file} 仍有 ${Math.round(bytes / 1024)}KB，应压缩到 60KB 以内`);
+    });
+  });
+  const htmlSource = read('web/app.js');
+  assert.ok(htmlSource.includes('preloadStandees([core.character.id])'), '首屏应当只预加载当前角色的贴图');
+  assert.ok(!htmlSource.includes('preloadStandees(CHARACTERS.map(c => c.id).concat(NPCS.map(n => n.id)))'), '开局不应一次性全量预加载所有角色与 NPC');
+});
+
+test('README 的测试文件数量与列表和 tests/ 实际一致', () => {
+  const readme = read('README.md');
+  const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(file => file.endsWith('.test.js')).sort();
+  assert.ok(readme.includes(`${testFiles.length} 个测试文件`), `README 应当写 ${testFiles.length} 个测试文件`);
+  assert.ok(!/6 个测试文件/.test(readme), 'README 不该再写旧数量「6 个测试文件」');
+  testFiles.forEach(file => {
+    assert.ok(readme.includes(file), `README 的测试清单里少了 ${file}`);
+  });
+});
+
+test('README 对扩展组合结局的状态说明与数据表一致', () => {
+  const readme = read('README.md');
+  const { EXTRA_ENDINGS } = require('../miniprogram/data/expansion');
+  assert.ok(readme.includes(`${EXTRA_ENDINGS.length} 个扩展组合结局`), `README 应当写明扩展组合结局数量为 ${EXTRA_ENDINGS.length}`);
+  assert.ok(readme.includes('尚未接入结局判定'), 'README 应当明确扩展组合结局尚未接入结局判定');
+});
+
 test('使用说明指向的微信开发者工具目录是对的', () => {
   const usage = read('使用说明.txt');
   const config = JSON.parse(read('project.config.json'));

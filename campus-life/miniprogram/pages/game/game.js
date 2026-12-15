@@ -66,7 +66,7 @@ Page({
     questChoices: [],
     timelineGroups: [],
     chain: null, chainChoices: [], chainInitial: '', eventChains: [], eventRequests: [], eventTriggers: [],
-    replyTitle: '', replyKicker: '', replyAffinity: '', replyAffinityClass: '', replyConsequence: '',
+    replyTitle: '', replyKicker: '', replyAffinity: '', replyAffinityClass: '', replyConsequence: '', replyEmotion: null,
     questText: '', questChoices: [], questRound: 1, questRounds: 1, questFinal: true, nextReply: false,
     endingLegacy: '',
     achvToasts: [], achvFlash: '', achvCountBump: false, achvCount: 0, achvTotal: ACHIEVEMENTS.length,
@@ -431,6 +431,7 @@ Page({
       modal: 'reply', reply: outcome.reply,
       replyTitle: this.activeRequest.title,
       replyKicker: outcome.accepted ? '你答应了下来' : '你拒绝了',
+      replyEmotion: outcome.emotion || null,
       effects: this.effectList(outcome.applied),
       replyAffinity: `${npc.name} 好感 ${outcome.affinity >= 0 ? '+' : ''}${outcome.affinity}（当前 ${outcome.total} · ${outcome.tier.name}）`,
       replyAffinityClass: outcome.affinity >= 0 ? 'positive' : 'negative'
@@ -460,6 +461,7 @@ Page({
       modal: 'reply', reply: outcome.reply,
       replyTitle: outcome.event.title,
       replyKicker: '一件小事滚成了另一件事',
+      replyEmotion: outcome.emotion || null,
       effects: this.effectList(outcome.applied),
       replyAffinity: '', replyAffinityClass: ''
     });
@@ -618,6 +620,7 @@ Page({
         modal: 'reply', reply: step.reply || '你把这一步想清楚了。', effects: stepEffects,
         replyTitle: curQuest.title,
         replyKicker: `第 ${step.roundIndex + 1} / ${step.roundsLength} 轮问答已完成`,
+        replyEmotion: step.emotion || null,
         replyConsequence: '', replyAffinity: '', nextReply: true
       });
       return;
@@ -648,6 +651,7 @@ Page({
       modal: 'reply', reply: result.reply, effects,
       replyTitle: quest.title,
       replyKicker: result.hidden ? '隐藏事件 · 已收入因果' : '故事已收入图鉴',
+      replyEmotion: result.emotion || null,
       replyConsequence: chainNote,
       replyAffinity: relation ? `${relation.name} 好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}（当前 ${relation.total} · ${relation.tier.name}）` : '',
       replyAffinityClass: relation ? (relation.delta >= 0 ? 'positive' : 'negative') : '',
