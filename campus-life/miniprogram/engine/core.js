@@ -868,7 +868,9 @@ class GameCore {
     if (state.choiceSeq !== undefined) core.choiceSeq = state.choiceSeq;
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
-    core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴。
+    // 只接对象条目——和 pendingChains 同一个坑：把字符串按 { ...item } 展开会变成字符索引对象。
+    core.timeline = (state.timeline || []).filter(item => item && typeof item === 'object').map(item => ({ ...item }));
     core.examAnswers = (state.examAnswers || []).slice();
     core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）

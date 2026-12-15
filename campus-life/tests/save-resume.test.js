@@ -476,4 +476,34 @@ test('直接 restore 一份脏存档时，非法连锁 id 不会变成字符索�
   assert.deepStrictEqual(restored.pendingChains, ['roll-call']);
 });
 
+// ============ 四年时间轴（issue #45） ============
+// serialize() 会输出 timeline、restore() 也会还原它，
+// 但夹在中间的 normalizeRun 以前没写这个字段，读档后结局页那条四年轨迹就清零了。
+
+test('当前对局存档保留四年时间轴，读档后节点数与内容都不变', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', SEED);
+  game.applyChoice('library', 0, 0);
+  const request = game.pendingRequests()[0];
+  game.resolveRequest(request.id, 0);      // 答应一条请求 → 时间轴多一个转折点
+  assert.ok(game.timeline.length > 1, '这局应当已经记下了几个转折点');
+  Save.saveRun(game, store);
+
+  const run = Save.readRun(store);
+  assert.strictEqual(run.state.timeline.length, game.timeline.length, '写档不能把时间轴丢掉');
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.timeline, game.timeline, '读档后时间轴要原样回来');
+});
+
+test('旧存档缺少 timeline 字段时读档是一条空轴，不会崩', () => {
+  const store = fakeStore();
+  const raw = bareRun();
+  delete raw.state.timeline;
+  store.set(Save.RUN_KEY, raw);
+  const run = Save.readRun(store);
+  assert.ok(run);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.timeline, []);
+});
+
 console.log(`\nAll ${passed} save & resume tests passed.`);
