@@ -234,8 +234,16 @@ class GameCore {
     if (!originId) return;
     const record = this.choiceLog.find(item => item.id === originId);
     if (!record) return;
-    const consequence = record.consequences.find(item => item.eventId === eventId);
-    if (consequence) { consequence.fired = true; consequence.firedAt = firedAt; }
+    if (!Array.isArray(record.consequences)) record.consequences = [];
+    let consequence = record.consequences.find(item => item.eventId === eventId);
+    // 旧存档里只记了首级后果：二级、三级发作时补一条，不能静默丢掉
+    if (!consequence) {
+      const def = CHAIN_EVENTS[eventId];
+      consequence = { type: 'chain', eventId, title: def ? def.title : eventId, fireAt: firedAt, fired: false };
+      record.consequences.push(consequence);
+    }
+    consequence.fired = true;
+    consequence.firedAt = firedAt;
   }
 
   // ============ 成就系统 ============
@@ -587,6 +595,24 @@ class GameCore {
     return entry;
   }
 
+  // 把整条连锁链按顺序摊开：一级 → 二级 → 三级，按各自延迟累加预计发作周数。
+  // 因果面板的「后果」要能看到这条选择最终会滚到哪几步，而不是只写首级。
+  chainConsequences(eventId, delay = 1) {
+    const list = [];
+    const seen = new Set();
+    let current = eventId;
+    let offset = delay || 1;
+    while (current && CHAIN_EVENTS[current] && !seen.has(current) && list.length < 12) {
+      seen.add(current);
+      const def = CHAIN_EVENTS[current];
+      list.push({ type: 'chain', eventId: current, title: def.title, fireAt: this.absoluteWeek + offset, fired: false });
+      if (!def.next) break;
+      offset += def.nextDelay || 2;
+      current = def.next;
+    }
+    return list;
+  }
+
   // 把到期的连锁事件取出来，同时把下一级也排进队列（链条会自己往下滚）
   collectTriggers() {
     const fired = [];
@@ -720,12 +746,11 @@ class GameCore {
     if (choice.chain && choice.chain.event) {
       chained = this.scheduleTrigger(choice.chain.event, choice.chain.delay || 1, record.id);
       const chainDef = CHAIN_EVENTS[choice.chain.event];
-      record.consequences.push({
-        type: 'chain', eventId: choice.chain.event,
-        title: chainDef ? chainDef.title : choice.chain.event,
-        fireAt: chained ? chained.fireAt : this.absoluteWeek + 1, fired: false
-      });
-      record.note = `埋下了一个后果：${chainDef ? chainDef.title : choice.chain.event} 会在 ${chained ? Math.max(1, chained.fireAt - this.absoluteWeek) : 1} 周后找上来。`;
+      const planned = this.chainConsequences(choice.chain.event, choice.chain.delay || 1);
+      planned.forEach(item => record.consequences.push(item));
+      const firstTitle = chainDef ? chainDef.title : choice.chain.event;
+      const rest = planned.slice(1).map(item => item.title);
+      record.note = `埋下了一个后果：${firstTitle} 会在 ${chained ? Math.max(1, chained.fireAt - this.absoluteWeek) : 1} 周后找上来${rest.length ? `，之后还会滚成${rest.join('、')}` : ''}。`;
     }
     const fired = this.collectTriggers();
     const request = this.scheduleRequest();

@@ -148,7 +148,8 @@ test('埋下后果的那条记录，会在真正发作时被回头标成已发�
   const result = game.applyChoice('classroom', 0, 2);   // 从后门溜出去
   assert.ok(result.chained, '这个选择应当埋下后果');
   const record = game.choiceLog.find(entry => entry.id === result.logId);
-  assert.strictEqual(record.consequences.length, 1);
+  // 埋下时就把整条链三级都排进后果列表，发作一级标记一级
+  assert.deepStrictEqual(record.consequences.map(item => item.eventId), ['roll-call', 'counselor-talk', 'parent-call']);
   const consequence = record.consequences[0];
   assert.strictEqual(consequence.eventId, 'roll-call');
   assert.strictEqual(consequence.fired, false);
@@ -158,6 +159,7 @@ test('埋下后果的那条记录，会在真正发作时被回头标成已发�
   game.applyChoice('library', 0, 0);
   assert.strictEqual(consequence.fired, true, '到点应当被标成已发作');
   assert.strictEqual(consequence.firedAt, consequence.fireAt);
+  assert.strictEqual(record.consequences[1].fired, false, '二级还没到点，不该提前标成已发作');
 });
 
 test('还没发作的后果会提前列在因果报告里', () => {
@@ -206,6 +208,43 @@ test('连锁事件以考试周为界也不会被丢掉', () => {
   questions.forEach(q => game.answerExam(q.answer));
   game.finishExam();
   assert.ok(game.pendingChains.includes('roll-call'), '考试那一周过去，后果应当照常发作');
+});
+
+test('三级连锁依次发作后，原始选择的后果列表完整且全部标记已发作（#53）', () => {
+  const game = clockOf('lin');
+  const result = game.applyChoice('classroom', 0, 2);
+  const record = game.choiceLog.find(entry => entry.id === result.logId);
+  const initial = record.consequences.map(item => ({ eventId: item.eventId, fireAt: item.fireAt, fired: item.fired }));
+  assert.deepStrictEqual(initial.map(item => item.eventId), ['roll-call', 'counselor-talk', 'parent-call']);
+  assert.ok(initial.every(item => item.fired === false), '刚埋下时三级都还是排队中');
+  // 每级的预计发作周按 nextDelay 依次累加
+  assert.strictEqual(initial[1].fireAt - initial[0].fireAt, CHAIN_EVENTS['roll-call'].nextDelay);
+  assert.strictEqual(initial[2].fireAt - initial[1].fireAt, CHAIN_EVENTS['counselor-talk'].nextDelay);
+
+  const advance = () => {
+    if (game.examReady) {
+      const questions = game.startExam();
+      questions.forEach(q => game.answerExam(q.answer));
+      game.finishExam();
+      return;
+    }
+    game.applyChoice('library', 0, 0);
+  };
+  const seen = [];
+  for (let i = 0; i < 40 && seen.length < 3; i++) {
+    advance();
+    game.pendingChains.forEach(id => { if (!seen.includes(id)) seen.push(id); });
+  }
+  assert.deepStrictEqual(seen, ['roll-call', 'counselor-talk', 'parent-call']);
+  assert.deepStrictEqual(record.consequences.map(item => item.eventId), ['roll-call', 'counselor-talk', 'parent-call']);
+  record.consequences.forEach(item => {
+    assert.strictEqual(item.fired, true, `${item.eventId} 发作后应标记为已发作`);
+    assert.ok(item.firedAt >= item.fireAt, `${item.eventId} 的发作周应不早于预计周`);
+  });
+  // 因果面板的条目里也能看到这三级后果
+  const report = game.causeReport();
+  const entry = report.entries.find(item => item.id === result.logId);
+  assert.strictEqual(entry.consequences.length, 3);
 });
 
 test('连锁事件的场景都接得到美术配置', () => {
