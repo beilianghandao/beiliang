@@ -68,7 +68,7 @@ Page({
     chain: null, chainChoices: [], chainInitial: '', eventChains: [], eventRequests: [], eventTriggers: [],
     replyTitle: '', replyKicker: '', replyAffinity: '', replyAffinityClass: '', replyConsequence: '', replyEmotion: null,
     questText: '', questChoices: [], questRound: 1, questRounds: 1, questFinal: true, nextReply: false,
-    endingLegacy: '',
+    endingLegacy: '', endingBasis: null,
     achvToasts: [], achvFlash: '', achvCountBump: false, achvCount: 0, achvTotal: ACHIEVEMENTS.length,
     achvHiddenTotal: HIDDEN_ACHIEVEMENTS.length, achvHiddenLeft: 0, achvList: [], achvUnlocked: 0,
     examTimerText: '00:30', examTimerWidth: 100, examHurry: false, examTimeoutFlash: false
@@ -790,7 +790,7 @@ Page({
       this.endingReturn = false;
       // 老存档里可能没有关系数据，补一份空的在前面兜底
       const ending = { relation: { total: 0, met: 0, close: 0, devoted: 0 }, timeline: [], ...outcome.ending };
-      this.setData({ modal: 'ending', ending, timelineGroups: this.timelineGroups(ending.timeline), perfectExams: this.core.perfectExams });
+      this.setData({ modal: 'ending', ending, timelineGroups: this.timelineGroups(ending.timeline), perfectExams: this.core.perfectExams, endingBasis: this.endingBasisView(ending) });
     } else if (outcome && outcome.semesterResult) {
       const scores = outcome.semesterResult.examScores || this.core.examScores;
       const semesterAchv = this.core.achievementLog.filter(entry => entry.semester === outcome.semesterResult.semester).map(entry => achievementById(entry.id)).filter(Boolean).map(item => ({ id: item.id, icon: item.icon, name: item.name, hidden: !!item.hidden, tierColor: item.hidden ? TIER_META.hidden.color : (TIER_META[item.tier] || TIER_META.bronze).color, tier: item.tier }));
@@ -809,6 +809,25 @@ Page({
     this.setData({
       endingLegacy: `第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}`
     });
+  },
+
+  // 结局页「为什么是这个结局」的视图模型：把判定依据摊平成 WXML 能直接渲染的结构
+  endingBasisView(ending) {
+    const basis = ending && ending.basis;
+    if (!basis) return null;
+    return {
+      ruleLabel: basis.ruleLabel,
+      summary: basis.summary,
+      threshold: basis.threshold,
+      highlights: (basis.highlights || []).map(item => `${item.name} ${item.value}`),
+      scoreLines: (basis.scoreLines || []).map(line => ({
+        id: line.id,
+        label: `${line.tag} · ${line.title}`,
+        expr: line.expr,
+        score: line.score,
+        picked: line.id === ending.id
+      }))
+    };
   },
 
   // 四年时间轴：按学期分组

@@ -315,3 +315,20 @@
 .emotion-bubble.emotion-disappoint { background: #f6e4dd; }
 .emotion-bubble.emotion-disappoint .emotion-label { color: #9a5c53; }
 @keyframes emotionPop { from { opacity: 0; transform: translateY(10rpx) scale(.92); } to { opacity: 1; transform: none; } }
+.ending-basis { margin: 24rpx 0 10rpx; padding: 22rpx 22rpx; border-radius: 18rpx; background: #f6f2e7; text-align: left; }
+.basis-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10rpx; }
+.basis-title { font-size: 25rpx; font-weight: 600; color: #465e50; }
+.basis-rule-label { font-size: 18rpx; color: #9c8e72; }
+.basis-summary { font-size: 21rpx; line-height: 1.7; color: #5f6d62; margin-bottom: 12rpx; }
+.basis-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; margin-top: 10rpx; }
+.basis-label { flex: 0 0 100%; font-size: 18rpx; color: #9b9989; margin-top: 6rpx; }
+.basis-highlight { padding: 7rpx 16rpx; border-radius: 20rpx; background: #e6eee0; color: #4f715e; font-size: 19rpx; }
+.basis-none { font-size: 19rpx; color: #a3a396; }
+.basis-scores { flex-direction: column; align-items: stretch; gap: 10rpx; }
+.basis-score { display: flex; justify-content: space-between; align-items: center; padding: 12rpx 16rpx; border-radius: 12rpx; background: #fffdf7; border: 1rpx solid #ece5d6; }
+.basis-score.picked { background: #eaf0e3; border-color: #a9bea1; }
+.basis-score-main { display: flex; flex-direction: column; gap: 4rpx; }
+.basis-score-name { font-size: 20rpx; font-weight: 600; color: #465e50; }
+.basis-score-expr { font-size: 18rpx; color: #8d9186; }
+.basis-score-value { font: 600 27rpx "Courier New", monospace; color: #8f7447; }
+.basis-score.picked .basis-score-value { color: #4f715e; }

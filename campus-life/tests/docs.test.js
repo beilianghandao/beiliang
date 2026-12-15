@@ -257,6 +257,21 @@ test('README 对扩展组合结局的状态说明与数据表一致', () => {
   assert.ok(!readme.includes('尚未接入结局判定'), 'README 不该再写扩展组合结局「尚未接入结局判定」');
 });
 
+test('两端结局页都展示「为什么是这个结局」的判定依据（#56）', () => {
+  const web = read('web/app.js');
+  assert.ok(web.includes('function endingBasisHtml'), 'web 应提供判定依据渲染函数');
+  assert.ok(web.includes('为什么是这个结局'), 'web 结局页应有判定依据标题');
+  assert.ok(web.includes('endingBasisHtml(ending.basis'), 'web showEnding 应渲染 basis');
+  assert.ok(web.includes('基础五档评分'), 'web 应列出基础五档评分');
+  const wxml = read('miniprogram/pages/game/game.wxml');
+  assert.ok(wxml.includes('为什么是这个结局'), '小程序结局页应有判定依据标题');
+  assert.ok(wxml.includes('endingBasis.ruleLabel') && wxml.includes('endingBasis.scoreLines'), '小程序结局页应渲染规则与评分明细');
+  const gameJs = read('miniprogram/pages/game/game.js');
+  assert.ok(gameJs.includes('endingBasisView'), '小程序应构造判定依据视图模型');
+  assert.ok(read('web/styles.css').includes('.ending-basis'), 'web 应有判定依据样式');
+  assert.ok(read('miniprogram/pages/game/game.wxss').includes('.ending-basis'), '小程序应有判定依据样式');
+});
+
 test('使用说明指向的微信开发者工具目录是对的', () => {
   const usage = read('使用说明.txt');
   const config = JSON.parse(read('project.config.json'));

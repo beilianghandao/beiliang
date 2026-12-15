@@ -178,6 +178,32 @@ test('单/双/三/四高光组合结局与特殊结局全部接入 pickEnding（
   assert.strictEqual(pick({ knowledge: 20, fitness: 20, mood: 20, social: 20, practice: 20 }, 50).id, 'ordinary');
 });
 
+test('结局对象附带判定依据，能解释为什么是这一档（#56）', () => {
+  const game = new GameCore('lin', SEED);
+  game.stats = { knowledge: 80, fitness: 85, mood: 30, social: 30, practice: 30 };
+  const ending = game.pickEnding(85);
+  assert.ok(ending.basis, '结局对象应附带 basis');
+  assert.strictEqual(ending.basis.rule, 'pair');
+  assert.strictEqual(ending.basis.ruleLabel, '双高光');
+  assert.strictEqual(ending.basis.threshold, 75);
+  assert.deepStrictEqual(ending.basis.highlights.map(item => item.key), ['knowledge', 'fitness']);
+  assert.strictEqual(ending.basis.scoreLines.length, 5, '五档基础评分明细都应给出');
+  assert.ok(ending.basis.scoreLines.some(line => line.id === 'scholar' && line.expr.includes('均分 85')));
+  assert.ok(ending.basis.summary.includes('知行合一'), 'summary 应点出命中的结局');
+  // finishExam 毕业结算时把 basis 一并存进 this.ending
+  const fin = new GameCore('chen', SEED);
+  for (let semester = 1; semester <= 8; semester++) {
+    while (!fin.examReady) fin.applyChoice('library', 0, 0);
+    const questions = fin.startExam();
+    questions.forEach(q => fin.answerExam(q.answer));
+    const outcome = fin.finishExam();
+    if (semester === 8) {
+      assert.ok(outcome.ending.basis, '毕业结局应带上判定依据');
+      assert.ok(fin.ending.basis.scoreLines.length === 5);
+    }
+  }
+});
+
 test('题库共 10 题，每次抽 5 题且同学期不重复', () => {
   assert.strictEqual(EXAM_BANK.length, 10);
   const draw = code => pickExamQuestions(createRng(decodeSeed(code))).map(q => q.question);

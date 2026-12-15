@@ -784,6 +784,21 @@ function exportTimelineImage() {
   document.body.removeChild(link);
 }
 
+// 结局页的判定依据：为什么是这个结局、哪几项高光、各基础结局得分多少
+function endingBasisHtml(basis, pickedId) {
+  if (!basis) return '';
+  const highlights = (basis.highlights || []).length
+    ? basis.highlights.map(item => `<span class="basis-highlight">${item.name} <b>${item.value}</b></span>`).join('')
+    : '<span class="basis-none">暂无高光属性</span>';
+  const scoreLines = (basis.scoreLines || []).map(line => `<div class="basis-score ${line.id === pickedId ? 'picked' : ''}"><span class="basis-score-main"><b>${line.tag}</b><small>${line.expr}</small></span><span class="basis-score-value">${line.score}</span></div>`).join('');
+  return `<div class="ending-basis">
+    <div class="basis-head"><b>为什么是这个结局</b><small>判定依据 · ${basis.ruleLabel}</small></div>
+    <div class="basis-summary">${basis.summary}</div>
+    <div class="basis-row"><span class="basis-label">高光属性（≥ ${basis.threshold}）</span>${highlights}</div>
+    <div class="basis-row basis-scores"><span class="basis-label">基础五档评分</span>${scoreLines}</div>
+  </div>`;
+}
+
 function showEnding(ending) {
   endingReturn = false;
   const unlocked = Save.legacyOptions(meta).filter(option => option.unlocked);
@@ -791,7 +806,7 @@ function showEnding(ending) {
     ? `<div class="ending-legacy"><b>本局已存入存档</b><span>第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked.length} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}</span></div>`
     : '';
   const chart = semesterChartHTML(ending.examScores, -1, `四年成长轨迹 · 毕业均分 ${ending.score}`);
-  openModal('ending', `<article class="ending-panel"><div class="ending-kicker">GRADUATION · 四年旅程结束</div><div class="ending-seal" style="color:${ending.color};border-color:${ending.color}">梧</div><div class="ending-tag">${ending.tag}</div><h2 class="ending-title">${ending.title}</h2><div class="score-ring"><b>${ending.score}</b><small>四年平均成绩</small></div>${chart}<p class="ending-text">${ending.text}</p><div class="ending-stats">${Object.entries(STAT_META).map(([key, meta2]) => `<span>${meta2.name}<b>${core.stats[key]}</b></span>`).join('')}</div><div class="ending-quote">“大学不是一张标准答卷，而是一段允许试错的路。”</div><div class="exam-rule"><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b><span>全对场次</span><b>${core.perfectExams}</b></div><div class="ending-seed">本局种子码 <b>${core.seedCode}</b> · 把它给同学，可以复现同一段四年</div>${savedLine}<button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}<button class="primary-button" data-action="restart-ending">带着一样东西重开 →</button><button class="text-button" data-action="cause">先翻翻这一局的因果</button></article>`);
+  openModal('ending', `<article class="ending-panel"><div class="ending-kicker">GRADUATION · 四年旅程结束</div><div class="ending-seal" style="color:${ending.color};border-color:${ending.color}">梧</div><div class="ending-tag">${ending.tag}</div><h2 class="ending-title">${ending.title}</h2><div class="score-ring"><b>${ending.score}</b><small>四年平均成绩</small></div>${chart}<p class="ending-text">${ending.text}</p><div class="ending-stats">${Object.entries(STAT_META).map(([key, meta2]) => `<span>${meta2.name}<b>${core.stats[key]}</b></span>`).join('')}</div>${endingBasisHtml(ending.basis || (core.ending && core.ending.basis), ending.id)}<div class="ending-quote">“大学不是一张标准答卷，而是一段允许试错的路。”</div><div class="exam-rule"><span>已解锁成就</span><b>${core.achievements.length} / ${ACHIEVEMENTS.length}</b><span>全对场次</span><b>${core.perfectExams}</b></div><div class="ending-seed">本局种子码 <b>${core.seedCode}</b> · 把它给同学，可以复现同一段四年</div>${savedLine}<button class="text-button" data-action="achv">查看成就图鉴</button>${logLink}<button class="primary-button" data-action="restart-ending">带着一样东西重开 →</button><button class="text-button" data-action="cause">先翻翻这一局的因果</button></article>`);
 }
 
 // ============ 成就系统（飘条 / 音效 / 图鉴） ============
