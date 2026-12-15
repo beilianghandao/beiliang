@@ -91,6 +91,8 @@ test('拖太久没人应，人就走：掉好感、标记已处理、不再上�
   game.nextRequestWeek = 0;
   const picked = game.scheduleRequest();
   assert.ok(picked);
+  // 好感有 0 下限，先从正数起步才能观察到超时惩罚
+  game.affinity[picked.npc] = 12;
   const before = game.affinityOf(picked.npc);
   // 超过耐心（默认 3 周）再调度一次
   game.absoluteWeek += game.requestPatience + 1;

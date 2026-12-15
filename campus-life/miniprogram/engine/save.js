@@ -292,6 +292,17 @@ function cloneObjects(value) {
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
 }
 
+// 好感度只认 0~100 的有限数字：脏档里的字符串、NaN、越界值一律清洗掉
+function sanitizeAffinity(raw) {
+  const affinity = {};
+  if (!raw || typeof raw !== 'object') return affinity;
+  Object.keys(raw).forEach(npcId => {
+    const num = Number(raw[npcId]);
+    if (Number.isFinite(num)) affinity[npcId] = Math.round(clampNum(num, 0, 100, 0));
+  });
+  return affinity;
+}
+
 function sanitizeStats(raw, fallback) {
   const stats = {};
   STAT_KEYS.forEach(key => {
@@ -391,7 +402,7 @@ function normalizeRun(raw) {
     visited,
     examScores: Array.isArray(state.examScores) ? state.examScores.map(score => Math.round(clampNum(score, 0, 100, 0))) : [],
     log: stringList(state.log, RUN_MAX_LOG),
-    affinity: state.affinity && typeof state.affinity === 'object' ? { ...state.affinity } : {},
+    affinity: sanitizeAffinity(state.affinity),
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),

@@ -1163,6 +1163,15 @@ const { evaluateAchievements, achievementById } = require('achievements');
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
 
+// 好感度合法区间：每个 NPC 的数值都不能越过 0~100，读写两头都收口
+const AFFINITY_MIN = 0;
+const AFFINITY_MAX = 100;
+function cleanAffinity(value, fallback = 0) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(AFFINITY_MIN, Math.min(AFFINITY_MAX, Math.round(num)));
+}
+
 // 「众望所归」结局的判定口径：关系总分 × 权重，且至少要和这么多个人处出关系
 const BELOVED_WEIGHT = 1.2;
 const BELOVED_MIN_TIES = 3;
@@ -1307,7 +1316,7 @@ class GameCore {
       applied[key] = option.effect[key];
     });
     if (option.weeklyEnergy) this.legacyEnergyBonus = option.weeklyEnergy;
-    if (option.affinityAll) NPCS.forEach(npc => { this.affinity[npc.id] = (this.affinity[npc.id] || 0) + option.affinityAll; });
+    if (option.affinityAll) NPCS.forEach(npc => { this.affinity[npc.id] = cleanAffinity((this.affinity[npc.id] || 0) + option.affinityAll); });
     this.legacyId = option.id;
     this.legacy = option;
     this.log.unshift(`你带着「${option.name}」重新走进校门。`);
@@ -1560,7 +1569,7 @@ class GameCore {
 
   // ============ 关系 ============
 
-  affinityOf(npcId) { return this.affinity[npcId] || 0; }
+  affinityOf(npcId) { return cleanAffinity(this.affinity[npcId], 0); }
   affinityTierOf(npcId) { return affinityTier(this.affinityOf(npcId)); }
   npcOfScene(sceneId) { return NPCS.find(n => n.event === sceneId) || null; }
 
@@ -1589,16 +1598,19 @@ class GameCore {
     };
   }
 
-  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔
+  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔。
+  // 加减都钳在 0~100 内，返回的 delta 是实际发生的变化（撞到边界时可能小于传入值）。
   applyAffinityDelta(npcId, delta) {
-    const before = this.affinityTierOf(npcId).name;
-    this.affinity[npcId] = (this.affinity[npcId] || 0) + delta;
-    const total = this.affinityOf(npcId);
+    const beforeValue = this.affinityOf(npcId);
+    const before = affinityTier(beforeValue).name;
+    const total = cleanAffinity(beforeValue + (Number(delta) || 0));
+    const applied = total - beforeValue;
+    this.affinity[npcId] = total;
     const tier = affinityTier(total);
-    if (tier.name !== before) {
-      this.markTimeline('affinity', `和${this.npcName(npcId)}的关系${delta >= 0 ? '更进了一步' : '淡了下去'}`, `${total} · ${tier.name}`, delta >= 0 ? 'warm' : 'cold');
+    if (tier.name !== before && applied !== 0) {
+      this.markTimeline('affinity', `和${this.npcName(npcId)}的关系${applied >= 0 ? '更进了一步' : '淡了下去'}`, `${total} · ${tier.name}`, applied >= 0 ? 'warm' : 'cold');
     }
-    return { npc: npcId, name: this.npcName(npcId), delta, total, tier };
+    return { npc: npcId, name: this.npcName(npcId), delta: applied, total, tier };
   }
 
   // 场景任务带的好感：记到这个场景的主角身上（重温时和属性收益一起递减）
@@ -1684,7 +1696,7 @@ class GameCore {
     // 等太久的请求会过期：NPC 不再上门，关系也会淡下去
     this.requests = this.requests.filter(item => {
       if (this.absoluteWeek - item.since < this.requestPatience) return true;
-      this.affinity[item.npc] = (this.affinity[item.npc] || 0) - 4;
+      this.affinity[item.npc] = cleanAffinity((this.affinity[item.npc] || 0) - 4);
       // 人已经走了，这份请求不会再上门一次
       if (!this.resolvedRequests.includes(item.id)) this.resolvedRequests.push(item.id);
       this.log.unshift(`有人等了你很久，最后还是走了。`);
@@ -1725,8 +1737,9 @@ class GameCore {
     const choice = def.choices[choiceIndex];
     if (!choice) return null;
     const applied = this.applyEffects(choice.effects, { npcId: item.npc });
-    const delta = choice.affinity || 0;
-    const relation = this.applyAffinityDelta(item.npc, delta);
+    const relation = this.applyAffinityDelta(item.npc, choice.affinity || 0);
+    // 好感撞到 0 / 100 边界时，以实际变化为准，日志与面板上不出现虚报的增减
+    const delta = relation.delta;
     this.requests.splice(this.requests.indexOf(item), 1);
     this.resolvedRequests.push(requestId);
     const total = relation.total;
@@ -2131,7 +2144,14 @@ class GameCore {
     core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
     core.log = (state.log || []).slice();
-    core.affinity = { ...(state.affinity || {}) };
+    // 脏档里的非数字 / 越界好感一律清洗回 0~100，别让关系总分变成 NaN
+    core.affinity = {};
+    if (state.affinity && typeof state.affinity === 'object') {
+      Object.keys(state.affinity).forEach(npcId => {
+        const num = Number(state.affinity[npcId]);
+        if (Number.isFinite(num)) core.affinity[npcId] = cleanAffinity(num);
+      });
+    }
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
@@ -2590,6 +2610,17 @@ function cloneObjects(value) {
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
 }
 
+// 好感度只认 0~100 的有限数字：脏档里的字符串、NaN、越界值一律清洗掉
+function sanitizeAffinity(raw) {
+  const affinity = {};
+  if (!raw || typeof raw !== 'object') return affinity;
+  Object.keys(raw).forEach(npcId => {
+    const num = Number(raw[npcId]);
+    if (Number.isFinite(num)) affinity[npcId] = Math.round(clampNum(num, 0, 100, 0));
+  });
+  return affinity;
+}
+
 function sanitizeStats(raw, fallback) {
   const stats = {};
   STAT_KEYS.forEach(key => {
@@ -2689,7 +2720,7 @@ function normalizeRun(raw) {
     visited,
     examScores: Array.isArray(state.examScores) ? state.examScores.map(score => Math.round(clampNum(score, 0, 100, 0))) : [],
     log: stringList(state.log, RUN_MAX_LOG),
-    affinity: state.affinity && typeof state.affinity === 'object' ? { ...state.affinity } : {},
+    affinity: sanitizeAffinity(state.affinity),
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),

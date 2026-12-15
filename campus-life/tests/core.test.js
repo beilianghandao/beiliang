@@ -453,9 +453,13 @@ test('拒绝请求会拉低好感度', () => {
   const game = new GameCore('lin', SEED);
   game.applyChoice('library', 0, 0);
   const request = game.pendingRequests()[0];
+  // 好感现在有 0~100 的下限，先从正数起步才能看出「拒绝会掉」
+  game.affinity[request.npc] = 20;
+  const before = game.affinityOf(request.npc);
   const refused = game.resolveRequest(request.id, 1);
   assert.ok(refused.affinity < 0);
-  assert.strictEqual(game.affinityOf(request.npc), refused.affinity);
+  assert.strictEqual(game.affinityOf(request.npc), refused.total);
+  assert.strictEqual(game.affinityOf(request.npc), before + refused.affinity);
 });
 
 test('好感度达到门槛才解锁更高级的请求', () => {
@@ -471,6 +475,7 @@ test('请求拖太久没人管，NPC 会走并掉好感度', () => {
   const game = new GameCore('lin', SEED);
   game.applyChoice('library', 0, 0);
   const request = game.pendingRequests()[0];
+  game.affinity[request.npc] = 20;
   const before = game.affinityOf(request.npc);
   for (let i = 0; i < 4; i++) game.applyChoice('library', 0, 0);
   assert.ok(game.affinityOf(request.npc) < before, '被放鸽子的关系应该变差');
@@ -802,6 +807,56 @@ test('选择后 NPC 会给出赞同 / 迟疑 / 失望的情绪反馈', () => {
   const rejected = agreeing.resolveRequest(request.id, 1);
   assert.strictEqual(rejected.emotion.key, 'disappoint');
   assert.strictEqual(rejected.emotion.label, '失望');
+});
+
+// ============ 好感度边界（#51 / #52） ============
+
+test('好感度有 0~100 上下限：加满不溢出、扣完不为负', () => {
+  const game = new GameCore('lin', SEED);
+  game.affinity.npc1 = 95;
+  const up = game.applyAffinityDelta('npc1', 9);
+  assert.strictEqual(up.total, 100);
+  assert.strictEqual(up.delta, 5, '撞到上限时返回实际变化量');
+  assert.strictEqual(game.affinity.npc1, 100);
+  const again = game.applyAffinityDelta('npc1', 9);
+  assert.strictEqual(again.total, 100);
+  assert.strictEqual(again.delta, 0, '已经封顶时再加不再变化');
+
+  game.affinity.npc2 = 3;
+  const down = game.applyAffinityDelta('npc2', -99);
+  assert.strictEqual(down.total, 0);
+  assert.strictEqual(down.delta, -3);
+  assert.strictEqual(game.affinity.npc2, 0);
+  assert.strictEqual(game.affinityOf('npc3'), 0);
+  // 越过边界也不会把档位/时间轴写乱：100 的按挚友上限 50 计入总分
+  const summary = game.affinitySummary();
+  assert.strictEqual(summary.total, 50);
+  assert.strictEqual(summary.met, 1);
+});
+
+test('读档会清洗脏 affinity：非数字丢掉，越界值夹回 0~100', () => {
+  const game = new GameCore('lin', SEED);
+  game.applyChoice('library', 0, 0);
+  const raw = JSON.parse(JSON.stringify(game.serialize()));
+  raw.affinity = { npc1: 'abc', npc2: 999, npc3: -20, npc4: 33 };
+  const run = Save.normalizeRun({ version: 1, savedAt: Date.now(), state: raw });
+  assert.ok(run, '带脏好感的存档仍应可读');
+  assert.ok(!('npc1' in run.state.affinity), '非数字好感必须被丢掉');
+  assert.strictEqual(run.state.affinity.npc2, 100);
+  assert.strictEqual(run.state.affinity.npc3, 0);
+  assert.strictEqual(run.state.affinity.npc4, 33);
+
+  const restored = GameCore.restore(run.state);
+  const summary = restored.affinitySummary();
+  assert.ok(Number.isFinite(summary.total), '关系总分不能变成 NaN');
+  assert.ok(Number.isFinite(summary.average), '关系均值不能变成 NaN');
+  assert.strictEqual(summary.met, 2, '只有真正有数值的关系才计入 met');
+
+  // 绕过存档、直接 restore 脏 state 也要兜住
+  const direct = GameCore.restore({ characterId: 'lin', seedCode: SEED, affinity: { npc1: 'abc', npc2: 999 } });
+  assert.ok(!('npc1' in direct.affinity));
+  assert.strictEqual(direct.affinity.npc2, 100);
+  assert.ok(Number.isFinite(direct.affinitySummary().total));
 });
 
 console.log(`\nAll ${passed} gameplay tests passed.`);
