@@ -306,6 +306,19 @@ function normalizeChainIds(value) {
   return result;
 }
 
+// 过程问答的作答进度清洗：key 是 "场景:任务序号"，值是「下一轮该答第几轮」。
+// 存档里带着它，刷新后玩家才能从上次那一轮继续，而不是从头再刷一遍（issue #47）。
+// 只保留正整数值，脏值丢掉。
+function normalizeDialogueProgress(value) {
+  const result = {};
+  if (!value || typeof value !== 'object') return result;
+  Object.keys(value).forEach(key => {
+    const round = intOr(value[key], 0);
+    if (round > 0) result[key] = round;
+  });
+  return result;
+}
+
 // 四年时间轴清洗：timeline 是结局页那条轨迹的素材，
 // serialize() 会输出它、restore() 也会还原它，
 // 但夹在中间的 normalizeRun 以前没写这个字段，读档后轨迹就清零了（issue #45）。
@@ -433,6 +446,8 @@ function normalizeRun(raw) {
     rngState: intOr(state.rngState, 0) >>> 0,
     // 四年时间轴：结局页那条轨迹的素材，随当前对局存档一起保存与恢复（issue #45）
     timeline: normalizeTimeline(state.timeline),
+    // 过程问答的作答进度：刷新后从上次那一轮继续（issue #47）
+    dialogueProgress: normalizeDialogueProgress(state.dialogueProgress),
     playthrough: Math.max(1, intOr(state.playthrough, 1)),
     legacyId: typeof state.legacyId === 'string' ? state.legacyId : null,
     legacyEnergyBonus: Math.round(clampNum(state.legacyEnergyBonus, 0, 20, 0)),

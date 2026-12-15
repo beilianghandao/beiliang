@@ -1,8 +1,9 @@
-/* 专项回归测试：issue #41 / #46 / #55 / #59
+/* 专项回归测试：issue #41 / #46 / #47 / #55 / #59
  *
  * 覆盖：
  *   - #41 成就跨周目累计：meta 持久化、旧档清洗、元成就「图鉴完全体」可跨周目达成
  *   - #46 考试中打开选择日志：暂停的倒计时不流失，返回后作答应按所选项记录而非误判超时
+ *   - #47 过程问答不能无限刷属性：轮次顺序推进、结算轮只走 applyChoice、进度随存档走
  *   - #55 beloved 结局对应成就「众望所归」
  *   - #59 结局页打开图鉴/因果面板后关闭，双端都回到结局页而不是掉回校园画布
  */
@@ -137,6 +138,79 @@ test('双端从结局页打开图鉴/因果后关闭会回到结局页（#59 源
   assert.ok(/openAchievements\(\) \{[\s\S]*?if \(this\.data\.modal === 'ending'\) this\.endingReturn = true;/.test(mp), '小程序从结局打开图鉴应标记返回');
   assert.ok(/showCause\(\) \{[\s\S]*?if \(this\.data\.modal === 'ending'\) this\.endingReturn = true;/.test(mp), '小程序从结局打开因果应标记返回');
   assert.ok(/if \(this\.endingReturn && this\.data\.modal !== 'ending' && this\.core && this\.core\.ending\) \{[\s\S]*?this\.setData\(\{ modal: 'ending' \}\);/.test(mp), '小程序关闭面板应恢复结局页');
+});
+
+// ---- #47 过程问答不能无限刷属性 ----
+// 原来 applyDialogueChoice 每调一次就把属性加上，既不记进度也不推进周次，
+// 同一轮可以无限点、属性无限加；而且第 5 轮（结算轮）也能从这里结算，
+// 拿了整段故事的收益却不推进周数、不写日志。
+
+test('同一轮过程问答重复作答只生效一次，属性不会无限加', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  const before = { ...game.stats };
+  for (let i = 0; i < 9; i++) game.applyDialogueChoice('library', 0, 0, 0);
+  assert.strictEqual(game.stats.mood - before.mood, 1, '同一轮只能加一次');
+  assert.strictEqual(game.week, 1, '过程问答不推进周次');
+  assert.strictEqual(game.visited['library:0'], undefined, '过程问答不写 visited');
+  assert.strictEqual(game.completed.includes('library:0'), false, '过程问答不写 completed');
+});
+
+test('过程问答必须按轮次顺序推进，不能跳轮也不能重答', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 2, 0), null, '不能跳过前面的轮次');
+  assert.ok(game.applyDialogueChoice('library', 0, 0, 0), '第 1 轮应当能答');
+  assert.strictEqual(game.applyDialogueChoice('library', 0, 0, 0), null, '同一轮不能重复答');
+  assert.ok(game.applyDialogueChoice('library', 0, 1, 0), '第 2 轮应当能接着答');
+  assert.strictEqual(game.dialogueRoundAt('library', 0), 2, '下一轮该答第 3 轮');
+});
+
+test('结算轮只能走 applyChoice，过程问答拿不到它的收益', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  const before = { ...game.stats };
+  const rounds = game.questAt('library', 0).rounds.length;
+  assert.strictEqual(game.applyDialogueChoice('library', 0, rounds - 1, 0), null, '最后一轮是结算轮');
+  assert.deepStrictEqual(game.stats, before, '属性不能被过程问答动到');
+  assert.strictEqual(game.week, 1, '结算轮也不能绕过周数');
+});
+
+test('作答进度随存档走：刷新后从上次那一轮继续，且不能重复领取', () => {
+  const store = fakeStore();
+  const game = new GameCore('chen', { seedCode: SEED });
+  game.applyDialogueChoice('library', 0, 0, 0);
+  game.applyDialogueChoice('library', 0, 1, 0);
+  Save.saveRun(game, store);
+  const restored = GameCore.restore(Save.readRun(store).state);
+  assert.strictEqual(restored.dialogueRoundAt('library', 0), 2, '读档后接着第 3 轮');
+  const before = { ...restored.stats };
+  assert.strictEqual(restored.applyDialogueChoice('library', 0, 0, 0), null, '已答过的轮次不能再领');
+  assert.deepStrictEqual(restored.stats, before);
+});
+
+test('任务结算之后作答进度清空，下次再接从头走', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  game.applyDialogueChoice('library', 0, 0, 0);
+  assert.strictEqual(game.dialogueRoundAt('library', 0), 1);
+  game.applyChoice('library', 0, 0);
+  assert.strictEqual(game.dialogueRoundAt('library', 0), 0, '结算完就该从头开始');
+});
+
+test('存档里的作答进度是脏值时会被过滤掉', () => {
+  const game = new GameCore('chen', { seedCode: SEED });
+  const state = JSON.parse(JSON.stringify(game.serialize()));
+  state.dialogueProgress = { 'library:0': -5, 'library:1': 'abc', 'library:2': 2 };
+  const restored = GameCore.restore(state);
+  assert.strictEqual(restored.dialogueProgress['library:0'], undefined, '负数轮次要丢掉');
+  assert.strictEqual(restored.dialogueProgress['library:1'], undefined, '非数字轮次要丢掉');
+  assert.strictEqual(restored.dialogueProgress['library:2'], 2);
+});
+
+test('双端的轮次都以引擎进度为准，界面不自己记（源码约束）', () => {
+  const web = read('web/app.js');
+  const mp = read('miniprogram/pages/game/game.js');
+  assert.ok(/dialogueRound = core\.dialogueRoundAt\(/.test(web), 'Web 的轮次应当读引擎进度');
+  assert.ok(/this\.dialogueRound = this\.core\.dialogueRoundAt\(/.test(mp), '小程序的轮次应当读引擎进度');
+  assert.ok(!/dialogueRound \+= 1/.test(web), 'Web 不该再自己加轮次');
+  assert.ok(!/dialogueRound = \(this\.dialogueRound \|\| 0\) \+ 1/.test(mp), '小程序不该再自己加轮次');
 });
 
 console.log(`\nAll ${passed} issue regression tests passed.`);

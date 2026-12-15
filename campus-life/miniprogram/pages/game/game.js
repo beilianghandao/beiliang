@@ -579,7 +579,9 @@ Page({
 
   nextRound() {
     this.swapAt = Date.now();
-    this.dialogueRound = (this.dialogueRound || 0) + 1;
+    // 轮次以引擎里的作答进度为准：界面不自己记，
+    // 刷新后才会从上次那一轮继续，而不是从头再刷一遍过程问答。
+    this.dialogueRound = this.core.dialogueRoundAt(this.sceneId, this.questIndex);
     this.setData(Object.assign({ modal: 'quest', replyConsequence: '', nextReply: false }, this.renderQuestRound()));
     setTimeout(() => this.drawSceneArt(), 80);
   },
@@ -591,7 +593,8 @@ Page({
     const key = `${this.sceneId}:${index}`;
     const done = this.core.completed.includes(key);
     this.questIndex = index;
-    this.dialogueRound = 0;
+    // 轮次以引擎里的作答进度为准：刷新后从上次那一轮继续
+    this.dialogueRound = this.core.dialogueRoundAt(this.sceneId, index);
     this.setData(Object.assign({
       modal: 'quest', quest, questDone: this.core.completed.includes(key),
       questHidden: !!quest.requires, replyConsequence: '', nextReply: false,

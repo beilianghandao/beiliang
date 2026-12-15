@@ -1253,6 +1253,9 @@ class GameCore {
     this.triggers = [];
     // 已经发作、等着玩家处理的连锁事件
     this.pendingChains = [];
+    // 过程问答的作答进度：key 是 "场景:任务序号"，值是「下一轮该答第几轮」。
+    // 没有它的话，同一轮可以反复调用、反复加属性（issue #47）。
+    this.dialogueProgress = {};
     this.absoluteWeek = 1;      // 跨学期连续累加的周序号，延迟队列靠它计时
     this.requestCooldown = 1;
     this.requestPatience = 3;   // NPC 等你几周就会走
@@ -1769,7 +1772,14 @@ class GameCore {
 
   /* 过程问答：一段任务先聊 3~4 轮，每轮只影响属性、不推进周数，
      最后那一轮才交给 applyChoice 结算（推进 1 周、写日志、触发请求与连锁）。
-     rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。 */
+     rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。
+
+     作答进度记在引擎状态里（dialogueProgress），不是界面临时变量：
+       - 轮次必须按 0 → 1 → 2 → 3 顺序推进，同一轮重复调用直接返回 null，
+         不再出现「同一轮无限点、属性无限加」（issue #47）；
+       - 最后一轮是结算轮，只能走 applyChoice：它要推进周数、写日志、
+         触发请求与连锁，在过程问答里结算等于白拿属性又不推进周数；
+       - 进度随存档走，刷新后从上次那一轮继续。 */
   applyDialogueChoice(sceneId, questIndex, roundIndex, choiceIndex) {
     if (this.examReady || this.ending) return null;
     const scene = EVENTS[sceneId];
@@ -1782,6 +1792,12 @@ class GameCore {
     if (!choice) return null;
 
     const key = `${sceneId}:${questIndex}`;
+    // 结算轮不归过程问答管：只能走 applyChoice
+    if (rounds.length && roundIndex >= rounds.length - 1) return null;
+    // 轮次必须顺序推进：同一轮不能反复作答，也不能跳着答
+    const expected = this.dialogueRoundAt(sceneId, questIndex);
+    if (roundIndex !== expected) return null;
+
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.5 : 1;
     const applied = {};
@@ -1795,9 +1811,17 @@ class GameCore {
       else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
     });
     if (this.energy < 20) this.energyLowReached = true;
+    // 这一轮答完了：进度往前挪一格，同一轮就再也点不动了
+    this.dialogueProgress[key] = roundIndex + 1;
     this.checkAchievements();
 
     return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length };
+  }
+
+  // 这个任务的过程问答答到第几轮了（下一轮该答的序号；没答过就是 0）
+  dialogueRoundAt(sceneId, questIndex) {
+    const round = Number(this.dialogueProgress[`${sceneId}:${questIndex}`]);
+    return Number.isFinite(round) && round > 0 ? Math.floor(round) : 0;
   }
 
   applyChoice(sceneId, questIndex, choiceIndex) {
@@ -1822,6 +1846,8 @@ class GameCore {
     if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
     this.visited[key] = (this.visited[key] || 0) + 1;
+    // 这段故事结算完了，作答进度清掉：下次再接这段任务要从头走过程问答
+    delete this.dialogueProgress[key];
     if (!this.completed.includes(key)) this.completed.push(key);
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
     if (relation) this.log.unshift(`和${relation.name}更近了一步（好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}，当前 ${relation.total} · ${relation.tier.name}）。`);
@@ -1963,6 +1989,8 @@ class GameCore {
       resolvedRequests: this.resolvedRequests.slice(),
       triggers: this.triggers.map(item => ({ ...item })),
       pendingChains: this.pendingChains.slice(),
+      // 过程问答的作答进度：刷新后从上次那一轮继续，别从头再刷一遍
+      dialogueProgress: { ...this.dialogueProgress },
       absoluteWeek: this.absoluteWeek,
       choiceLog: this.choiceLog.slice(-120).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } })),
       choiceSeq: this.choiceSeq,
@@ -2014,6 +2042,15 @@ class GameCore {
     (state.pendingChains || []).forEach(id => {
       if (typeof id === 'string' && CHAIN_EVENTS[id] && !core.pendingChains.includes(id)) core.pendingChains.push(id);
     });
+    // 过程问答的作答进度：key 是 "场景:任务序号"，值是「下一轮该答第几轮」。
+    // 只接受正整数，脏值丢掉，读档后不会把轮次指到不存在的地方（issue #47）。
+    core.dialogueProgress = {};
+    if (state.dialogueProgress && typeof state.dialogueProgress === 'object') {
+      Object.keys(state.dialogueProgress).forEach(key => {
+        const round = Math.floor(Number(state.dialogueProgress[key]));
+        if (Number.isFinite(round) && round > 0) core.dialogueProgress[key] = round;
+      });
+    }
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
@@ -2484,6 +2521,19 @@ function normalizeChainIds(value) {
   return result;
 }
 
+// 过程问答的作答进度清洗：key 是 "场景:任务序号"，值是「下一轮该答第几轮」。
+// 存档里带着它，刷新后玩家才能从上次那一轮继续，而不是从头再刷一遍（issue #47）。
+// 只保留正整数值，脏值丢掉。
+function normalizeDialogueProgress(value) {
+  const result = {};
+  if (!value || typeof value !== 'object') return result;
+  Object.keys(value).forEach(key => {
+    const round = intOr(value[key], 0);
+    if (round > 0) result[key] = round;
+  });
+  return result;
+}
+
 // 四年时间轴清洗：timeline 是结局页那条轨迹的素材，
 // serialize() 会输出它、restore() 也会还原它，
 // 但夹在中间的 normalizeRun 以前没写这个字段，读档后轨迹就清零了（issue #45）。
@@ -2611,6 +2661,8 @@ function normalizeRun(raw) {
     rngState: intOr(state.rngState, 0) >>> 0,
     // 四年时间轴：结局页那条轨迹的素材，随当前对局存档一起保存与恢复（issue #45）
     timeline: normalizeTimeline(state.timeline),
+    // 过程问答的作答进度：刷新后从上次那一轮继续（issue #47）
+    dialogueProgress: normalizeDialogueProgress(state.dialogueProgress),
     playthrough: Math.max(1, intOr(state.playthrough, 1)),
     legacyId: typeof state.legacyId === 'string' ? state.legacyId : null,
     legacyEnergyBonus: Math.round(clampNum(state.legacyEnergyBonus, 0, 20, 0)),

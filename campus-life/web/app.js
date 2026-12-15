@@ -491,10 +491,12 @@ function questRoundsOf(quest) {
   return quest && quest.rounds && quest.rounds.length ? quest.rounds : null;
 }
 
-function showQuest(index, keepRound) {
+function showQuest(index) {
   const scene = EVENTS[sceneId]; const quest = core.questAt(sceneId, index);
   if (!quest) return;
-  if (!keepRound || questIndex !== index) dialogueRound = 0;
+  // 轮次以引擎里的作答进度为准：界面不自己记，
+  // 刷新后才会从上次那一轮继续，而不是从头再刷一遍过程问答。
+  dialogueRound = core.dialogueRoundAt(sceneId, index);
   questIndex = index;
   const key = `${sceneId}:${index}`; const done = core.completed.includes(key);
   const hidden = !!quest.requires;
@@ -1064,7 +1066,7 @@ modalContent.addEventListener('click', event => {
   if (action === 'close-log') { closeLog(); }
   if (action === 'log') { showLog(); }
   if (action === 'continue') { core.examReady ? showExamIntro() : closeModal(); flushNotice(); }
-  if (action === 'next-round') { dialogueRound += 1; showQuest(questIndex, true); }
+  if (action === 'next-round') { showQuest(questIndex); }
   if (action === 'start-exam') { core.startExam(Date.now()); saveRunSilently(true); showQuestion(); }
   if (action === 'achv') showAchievements();
   if (action === 'cause') { showCause(); }
