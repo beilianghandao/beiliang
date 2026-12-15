@@ -216,6 +216,53 @@ test('连锁事件的场景都接得到美术配置', () => {
   });
 });
 
+
+test('三级连锁都会回挂到原始选择的后果列表里 (#53)', () => {
+  const game = clockOf('lin');
+  const result = game.applyChoice('classroom', 0, 2);
+  const record = game.choiceLog.find(entry => entry.id === result.logId);
+  assert.deepStrictEqual(record.consequences.map(item => item.eventId), ['roll-call']);
+
+  const advance = () => {
+    if (game.examReady) {
+      const questions = game.startExam();
+      questions.forEach(q => game.answerExam(q.answer));
+      game.finishExam();
+      return;
+    }
+    game.applyChoice('library', 0, 0);
+  };
+  const seen = [];
+  for (let i = 0; i < 40 && seen.length < 3; i++) {
+    advance();
+    game.pendingChains.forEach(id => { if (!seen.includes(id)) seen.push(id); });
+  }
+  assert.deepStrictEqual(seen, ['roll-call', 'counselor-talk', 'parent-call']);
+  assert.deepStrictEqual(record.consequences.map(item => item.eventId), ['roll-call', 'counselor-talk', 'parent-call']);
+  record.consequences.forEach(item => {
+    assert.strictEqual(item.fired, true, `${item.eventId} 应当标记为已发作`);
+    assert.strictEqual(item.firedAt, item.fireAt, `${item.eventId} 发作时间应与排期一致`);
+    assert.ok(item.title && item.fireAt > 0, `${item.eventId} 要有标题与预计发作周`);
+  });
+  // 因果面板的原始选择卡片能一次看到三级后果，而不是只有首级
+  const report = game.causeReport();
+  const originRow = report.entries.find(entry => entry.id === result.logId);
+  assert.strictEqual(originRow.consequences.length, 3);
+});
+
+test('老存档缺少后续后果记录时，发作时自动补记为已发作 (#53)', () => {
+  const game = clockOf('lin');
+  const result = game.applyChoice('classroom', 0, 2);
+  const record = game.choiceLog.find(entry => entry.id === result.logId);
+  record.consequences = [{ type: 'chain', eventId: 'roll-call', title: CHAIN_EVENTS['roll-call'].title, fireAt: game.absoluteWeek + 1, fired: true, firedAt: game.absoluteWeek + 1 }];
+  game.markConsequenceFired(record.id, 'counselor-talk', game.absoluteWeek + 3);
+  const added = record.consequences.find(item => item.eventId === 'counselor-talk');
+  assert.ok(added, '缺失的后果条目要补记');
+  assert.strictEqual(added.fired, true);
+  assert.strictEqual(added.firedAt, game.absoluteWeek + 3);
+  assert.strictEqual(added.title, CHAIN_EVENTS['counselor-talk'].title);
+});
+
 // ============ 汇总 ============
 if (failures.length) {
   console.error(`\n${failures.length} 条用例未通过：\n`);

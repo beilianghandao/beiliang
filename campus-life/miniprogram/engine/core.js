@@ -228,12 +228,31 @@ class GameCore {
     return record;
   }
 
+  // 把链上的某一级记到原始选择的「后果」列表里（已经有就跳过）
+  appendConsequence(originId, eventId, fireAt) {
+    if (!originId) return null;
+    const record = this.choiceLog.find(item => item.id === originId);
+    if (!record) return null;
+    if (!Array.isArray(record.consequences)) record.consequences = [];
+    const existing = record.consequences.find(item => item.eventId === eventId);
+    if (existing) return existing;
+    const def = CHAIN_EVENTS[eventId];
+    const consequence = {
+      type: 'chain', eventId,
+      title: def ? def.title : eventId,
+      fireAt, fired: false
+    };
+    record.consequences.push(consequence);
+    return consequence;
+  }
+
   // 某个选择埋下的后果发作了，回头给那条记录补一笔
   markConsequenceFired(originId, eventId, firedAt) {
     if (!originId) return;
     const record = this.choiceLog.find(item => item.id === originId);
     if (!record) return;
-    const consequence = record.consequences.find(item => item.eventId === eventId);
+    // 二、三级连锁在排进队列时才会补记；老存档里如果缺了这一条，就在发作时顺手补上
+    const consequence = this.appendConsequence(originId, eventId, firedAt);
     if (consequence) { consequence.fired = true; consequence.firedAt = firedAt; }
   }
 
@@ -575,7 +594,11 @@ class GameCore {
         this.markConsequenceFired(entry.origin, entry.eventId, this.absoluteWeek);
         const def = CHAIN_EVENTS[entry.eventId];
         if (def) this.markTimeline('chain', def.title, `${def.speaker} · ${def.place}`, 'chain');
-        if (def && def.next) this.scheduleTrigger(def.next, def.nextDelay || 2, entry.origin);
+        if (def && def.next) {
+          // 下一级排进队列的同时挂回原始选择：因果面板才能看到完整的三级链条
+          const nextEntry = this.scheduleTrigger(def.next, def.nextDelay || 2, entry.origin);
+          if (nextEntry) this.appendConsequence(entry.origin, def.next, nextEntry.fireAt);
+        }
       });
     }
     if (fired.length) this.log.unshift(`${fired.length} 件事情找上门了。`);
