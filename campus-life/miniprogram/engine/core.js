@@ -76,7 +76,13 @@ class GameCore {
     this.burnedExams = 0;       // 精力低于 15 开考仍拿 85 分以上的场次
     this.examStartEnergy = null;// 本场开考时的精力（用于隐藏成就判定）
     this.ending = null;
-    this.achievements = [];         // 已解锁成就 id（按解锁顺序）
+    this.achievements = [];         // 已解锁成就 id（含跨周目累计，按解锁顺序）
+    // 跨周目累计：把存档 meta 里已经拿过的成就并入本局，
+    // 已解锁过的成就不再重复入账/飘条，元成就「图鉴完全体」可跨周目达成。
+    const history = Array.isArray(opts.historyAchievements) ? opts.historyAchievements : [];
+    history.forEach(id => {
+      if (achievementById(id) && !this.achievements.includes(id)) this.achievements.push(id);
+    });
     this.achievementLog = [];       // 解锁记录 { id, semester, week }
     this.pendingAchievements = [];  // 待 UI 弹出全屏飘条的成就 id 队列
     this.energyLowReached = false;  // 精力是否曾跌破 20（「极限运转」成就）

@@ -1101,6 +1101,7 @@ const ACHIEVEMENTS = [
   { id: 'crowd-light', cat: 'career', icon: '灯', tier: 'gold', name: '众人之光', desc: '以「让每个人发光的人」结局毕业', check: s => s.endingId === 'leader', progress: s => [s.endingId === 'leader' ? 1 : 0, 1] },
   { id: 'dream-maker', cat: 'career', icon: '匠', tier: 'gold', name: '造梦之手', desc: '以「把想法变成现实的人」结局毕业', check: s => s.endingId === 'maker', progress: s => [s.endingId === 'maker' ? 1 : 0, 1] },
   { id: 'rest-ending', cat: 'career', icon: '憩', tier: 'silver', name: '学会休息的人', desc: '以「认真生活的追光者」结局毕业', check: s => s.endingId === 'sunshine', progress: s => [s.endingId === 'sunshine' ? 1 : 0, 1] },
+  { id: 'beloved-ending', cat: 'career', icon: '望', tier: 'gold', name: '众望所归', desc: '以「被许多人记得的人」结局毕业', check: s => s.endingId === 'beloved', progress: s => [s.endingId === 'beloved' ? 1 : 0, 1] },
   { id: 'second-chance', cat: 'career', icon: '逆', tier: 'silver', name: '逆风翻盘', desc: '以「正在生长的普通大人」结局毕业', check: s => s.endingId === 'ordinary', progress: s => [s.endingId === 'ordinary' ? 1 : 0, 1] },
   { id: 'graduate-lin', cat: 'career', icon: '夏', tier: 'bronze', name: '知夏的答卷', desc: '以林知夏的身份完成毕业', check: s => s.graduated && s.characterId === 'lin', progress: s => [s.graduated && s.characterId === 'lin' ? 1 : 0, 1] },
   { id: 'graduate-chen', cat: 'career', icon: '屿', tier: 'bronze', name: '陈屿的答卷', desc: '以陈屿的身份完成毕业', check: s => s.graduated && s.characterId === 'chen', progress: s => [s.graduated && s.characterId === 'chen' ? 1 : 0, 1] },
@@ -1233,7 +1234,13 @@ class GameCore {
     this.burnedExams = 0;       // 精力低于 15 开考仍拿 85 分以上的场次
     this.examStartEnergy = null;// 本场开考时的精力（用于隐藏成就判定）
     this.ending = null;
-    this.achievements = [];         // 已解锁成就 id（按解锁顺序）
+    this.achievements = [];         // 已解锁成就 id（含跨周目累计，按解锁顺序）
+    // 跨周目累计：把存档 meta 里已经拿过的成就并入本局，
+    // 已解锁过的成就不再重复入账/飘条，元成就「图鉴完全体」可跨周目达成。
+    const history = Array.isArray(opts.historyAchievements) ? opts.historyAchievements : [];
+    history.forEach(id => {
+      if (achievementById(id) && !this.achievements.includes(id)) this.achievements.push(id);
+    });
     this.achievementLog = [];       // 解锁记录 { id, semester, week }
     this.pendingAchievements = [];  // 待 UI 弹出全屏飘条的成就 id 队列
     this.energyLowReached = false;  // 精力是否曾跌破 20（「极限运转」成就）
@@ -2230,6 +2237,7 @@ function emptyMeta() {
     bestStats: { knowledge: 0, fitness: 0, mood: 0, social: 0, practice: 0 },
     endings: [],                    // 见过的结局 id
     hiddenEvents: [],               // 解锁过的隐藏事件 id
+    achievements: [],               // 跨周目累计已解锁成就 id（元成就「图鉴完全体」靠它达成）
     lastEnding: null,               // { id, title, tag, score }
     lastLegacy: null,               // 上一次继承的遗物 id
     lastCharacter: null,
@@ -2242,6 +2250,15 @@ function emptyMeta() {
 function toCount(value) {
   const num = Math.floor(Number(value));
   return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+// 成就 id 列表清洗：只保留真实存在过的成就且去重，顺序按原列表
+function normalizeAchievementIds(value) {
+  const result = [];
+  (Array.isArray(value) ? value : []).forEach(id => {
+    if (typeof id === 'string' && achievementById(id) && !result.includes(id)) result.push(id);
+  });
+  return result;
 }
 
 function normalize(raw) {
@@ -2257,6 +2274,7 @@ function normalize(raw) {
   });
   meta.endings = Array.isArray(raw.endings) ? raw.endings.filter(id => typeof id === 'string') : [];
   meta.hiddenEvents = Array.isArray(raw.hiddenEvents) ? raw.hiddenEvents.filter(id => typeof id === 'string') : [];
+  meta.achievements = normalizeAchievementIds(raw.achievements);
   meta.lastEnding = raw.lastEnding && typeof raw.lastEnding === 'object' ? raw.lastEnding : null;
   meta.lastLegacy = typeof raw.lastLegacy === 'string' ? raw.lastLegacy : null;
   meta.lastCharacter = typeof raw.lastCharacter === 'string' ? raw.lastCharacter : null;
@@ -2343,6 +2361,10 @@ function recordRun(core, store) {
   (core.hiddenCleared || []).forEach(id => {
     if (!meta.hiddenEvents.includes(id)) meta.hiddenEvents.push(id);
   });
+  // 成就跨周目累计：本局（含继承来的历史成就）全部并进 meta，下一周目继续沿用
+  (core.achievements || []).forEach(id => {
+    if (achievementById(id) && !meta.achievements.includes(id)) meta.achievements.push(id);
+  });
   if (core.legacyId) meta.lastLegacy = core.legacyId;
   if (core.character) meta.lastCharacter = core.character.id;
   meta.lastChoiceLog = (core.choiceLog || []).slice(-6).map(entry => ({
@@ -2389,6 +2411,8 @@ function summary(meta) {
     endingCount: meta.endings.length,
     hiddenCleared: meta.hiddenEvents.slice(),
     hiddenTotal: TOTAL_HIDDEN,
+    achievements: meta.achievements.slice(),
+    achievementCount: meta.achievements.length,
     lastEnding: meta.lastEnding,
     lastLegacy: meta.lastLegacy,
     lastChoiceLog: meta.lastChoiceLog.slice()

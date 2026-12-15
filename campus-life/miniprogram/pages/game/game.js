@@ -85,6 +85,11 @@ Page({
       if (run) {
         try { core = GameCore.restore(run.state); resumed = !!core; } catch (error) { core = null; }
       }
+      if (core) {
+        // 旧存档不一定带有跨周目累计的成就：把 meta 里已解锁过的成就并入
+        const known = Save.readMeta().achievements || [];
+        known.forEach(id => { if (!core.achievements.includes(id)) core.achievements.push(id); });
+      }
       if (!core) {
         wx.showToast({ title: '存档读不出来，已开始新的一局', icon: 'none' });
         Save.clearRun();
@@ -92,10 +97,13 @@ Page({
     }
     if (!core) {
       try {
+        const meta = Save.readMeta();
         core = new GameCore(app.globalData.characterId, {
           seedCode: app.globalData.seedCode,
           playthrough: app.globalData.playthrough || 1,
-          legacyId: app.globalData.legacyId || null
+          legacyId: app.globalData.legacyId || null,
+          // 跨周目累计已解锁成就：已拿过的成就直接并入本局，元成就「图鉴完全体」可跨周目达成
+          historyAchievements: meta.achievements || []
         });
       } catch (error) {
         // 种子码不合法：说清楚原因并退回选角页，不让页面白屏
@@ -152,7 +160,11 @@ Page({
     this.core && this.core.pauseExam && this.core.pauseExam(Date.now());
     this.autosave(true);
   },
-  onShow() { this.core && this.core.resumeExam && this.core.resumeExam(Date.now()); },
+  onShow() {
+    if (!this.core || !this.core.resumeExam) return;
+    // 只有停留在考场界面时才自动恢复计时；在日志等面板里等返回考场时再恢复
+    if (!this.data.modal || this.data.modal === 'exam') this.core.resumeExam(Date.now());
+  },
 
   loop() {
     if (this.stopped || !this.renderer) return;
@@ -236,6 +248,8 @@ Page({
   },
 
   openAchievements() {
+    // 结局页点进来的成就图鉴：关闭时回到结局页
+    if (this.data.modal === 'ending') this.endingReturn = true;
     const list = buildAchievementList(this.core.achievementSnapshot(), this.core.achievements).map(item => {
       const tierLabel = item.masked ? '？' : item.hidden ? '秘' : (TIER_META[item.tier] || TIER_META.bronze).label;
       return {
@@ -479,6 +493,8 @@ Page({
   },
 
   showCause() {
+    // 结局页点进来的因果面板：关闭时回到结局页
+    if (this.data.modal === 'ending') this.endingReturn = true;
     this.world.setInput(0, 0);
     const report = this.core.causeReport();
     const filter = this.causeFilter || 'all';
@@ -650,13 +666,28 @@ Page({
   },
 
   openGuide() { this.world.setInput(0, 0); this.setData({ modal: 'guide' }); },
-  closeModal() { this.setData({ modal: '' }); },
+  closeModal() {
+    // 从结局页打开的图鉴 / 因果面板：关闭时回到结局页（ending 数据仍在页面里）
+    if (this.endingReturn && this.data.modal !== 'ending' && this.core && this.core.ending) {
+      this.endingReturn = false;
+      this.setData({ modal: 'ending' });
+      return;
+    }
+    this.endingReturn = false;
+    this.setData({ modal: '' });
+  },
 
   // 选择日志：随时翻看做过哪些选择、影响了什么；关掉后回到打开日志前的地方
   openLog() {
     // 换面板会改高度，第二下连点很容易点到挪上来的「查看选择日志」，先挡掉
     if (this.panelLocked()) return;
+    if (this.data.modal === 'log') return;
     this.world.setInput(0, 0);
+    // 考场里打开日志：先暂停单题倒计时并停表，回来重绘当前题时再恢复
+    if (this.data.modal === 'exam') {
+      this.core.pauseExam(Date.now());
+      this.stopExamTicker();
+    }
     this.logReturnModal = this.data.modal;
     this.setData({ modal: 'log', logEntries: buildChoiceLogView(this.core.choiceLog) });
   },
@@ -665,6 +696,12 @@ Page({
   closeLog() {
     const back = this.logReturnModal || '';
     this.logReturnModal = '';
+    // 从考场打开日志：showQuestion 会恢复计时、刷新倒计时并重启 ticker
+    if (back === 'exam') {
+      this.setData({ logEntries: [] });
+      this.showQuestion();
+      return;
+    }
     this.setData({ modal: back, logEntries: [] });
     if (back === 'scene' || back === 'quest' || back === 'reply') setTimeout(() => this.drawSceneArt(), 80);
   },
@@ -711,7 +748,8 @@ Page({
       if (t.timedOut && !this.examTimeoutBusy) {
         this.examTimeoutBusy = true;
         this.setData({ examTimeoutFlash: true });
-        setTimeout(() => {
+        this.examTimeoutHandle = setTimeout(() => {
+          this.examTimeoutHandle = null;
           const result = this.core.timeoutExamQuestion(Date.now());
           this.setData({ examTimeoutFlash: false });
           if (result && result.finished) this.handleExamFinished();
@@ -720,7 +758,11 @@ Page({
       }
     }, 100);
   },
-  stopExamTicker() { if (this.examTicker) { clearInterval(this.examTicker); this.examTicker = null; } },
+  stopExamTicker() {
+    if (this.examTicker) { clearInterval(this.examTicker); this.examTicker = null; }
+    if (this.examTimeoutHandle) { clearTimeout(this.examTimeoutHandle); this.examTimeoutHandle = null; }
+    this.examTimeoutBusy = false;
+  },
   answerExam(event) {
     if (this.answering) return;
     this.answering = true;
@@ -741,6 +783,7 @@ Page({
     this.drainAchievements();
     if (outcome && outcome.ending) {
       this.recordRun();
+      this.endingReturn = false;
       // 老存档里可能没有关系数据，补一份空的在前面兜底
       const ending = { relation: { total: 0, met: 0, close: 0, devoted: 0 }, timeline: [], ...outcome.ending };
       this.setData({ modal: 'ending', ending, timelineGroups: this.timelineGroups(ending.timeline), perfectExams: this.core.perfectExams });

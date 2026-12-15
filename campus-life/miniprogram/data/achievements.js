@@ -66,6 +66,7 @@ const ACHIEVEMENTS = [
   { id: 'crowd-light', cat: 'career', icon: '灯', tier: 'gold', name: '众人之光', desc: '以「让每个人发光的人」结局毕业', check: s => s.endingId === 'leader', progress: s => [s.endingId === 'leader' ? 1 : 0, 1] },
   { id: 'dream-maker', cat: 'career', icon: '匠', tier: 'gold', name: '造梦之手', desc: '以「把想法变成现实的人」结局毕业', check: s => s.endingId === 'maker', progress: s => [s.endingId === 'maker' ? 1 : 0, 1] },
   { id: 'rest-ending', cat: 'career', icon: '憩', tier: 'silver', name: '学会休息的人', desc: '以「认真生活的追光者」结局毕业', check: s => s.endingId === 'sunshine', progress: s => [s.endingId === 'sunshine' ? 1 : 0, 1] },
+  { id: 'beloved-ending', cat: 'career', icon: '望', tier: 'gold', name: '众望所归', desc: '以「被许多人记得的人」结局毕业', check: s => s.endingId === 'beloved', progress: s => [s.endingId === 'beloved' ? 1 : 0, 1] },
   { id: 'second-chance', cat: 'career', icon: '逆', tier: 'silver', name: '逆风翻盘', desc: '以「正在生长的普通大人」结局毕业', check: s => s.endingId === 'ordinary', progress: s => [s.endingId === 'ordinary' ? 1 : 0, 1] },
   { id: 'graduate-lin', cat: 'career', icon: '夏', tier: 'bronze', name: '知夏的答卷', desc: '以林知夏的身份完成毕业', check: s => s.graduated && s.characterId === 'lin', progress: s => [s.graduated && s.characterId === 'lin' ? 1 : 0, 1] },
   { id: 'graduate-chen', cat: 'career', icon: '屿', tier: 'bronze', name: '陈屿的答卷', desc: '以陈屿的身份完成毕业', check: s => s.graduated && s.characterId === 'chen', progress: s => [s.graduated && s.characterId === 'chen' ? 1 : 0, 1] },

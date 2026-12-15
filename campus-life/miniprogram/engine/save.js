@@ -68,6 +68,7 @@ function emptyMeta() {
     bestStats: { knowledge: 0, fitness: 0, mood: 0, social: 0, practice: 0 },
     endings: [],                    // 见过的结局 id
     hiddenEvents: [],               // 解锁过的隐藏事件 id
+    achievements: [],               // 跨周目累计已解锁成就 id（元成就「图鉴完全体」靠它达成）
     lastEnding: null,               // { id, title, tag, score }
     lastLegacy: null,               // 上一次继承的遗物 id
     lastCharacter: null,
@@ -80,6 +81,15 @@ function emptyMeta() {
 function toCount(value) {
   const num = Math.floor(Number(value));
   return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+// 成就 id 列表清洗：只保留真实存在过的成就且去重，顺序按原列表
+function normalizeAchievementIds(value) {
+  const result = [];
+  (Array.isArray(value) ? value : []).forEach(id => {
+    if (typeof id === 'string' && achievementById(id) && !result.includes(id)) result.push(id);
+  });
+  return result;
 }
 
 function normalize(raw) {
@@ -95,6 +105,7 @@ function normalize(raw) {
   });
   meta.endings = Array.isArray(raw.endings) ? raw.endings.filter(id => typeof id === 'string') : [];
   meta.hiddenEvents = Array.isArray(raw.hiddenEvents) ? raw.hiddenEvents.filter(id => typeof id === 'string') : [];
+  meta.achievements = normalizeAchievementIds(raw.achievements);
   meta.lastEnding = raw.lastEnding && typeof raw.lastEnding === 'object' ? raw.lastEnding : null;
   meta.lastLegacy = typeof raw.lastLegacy === 'string' ? raw.lastLegacy : null;
   meta.lastCharacter = typeof raw.lastCharacter === 'string' ? raw.lastCharacter : null;
@@ -181,6 +192,10 @@ function recordRun(core, store) {
   (core.hiddenCleared || []).forEach(id => {
     if (!meta.hiddenEvents.includes(id)) meta.hiddenEvents.push(id);
   });
+  // 成就跨周目累计：本局（含继承来的历史成就）全部并进 meta，下一周目继续沿用
+  (core.achievements || []).forEach(id => {
+    if (achievementById(id) && !meta.achievements.includes(id)) meta.achievements.push(id);
+  });
   if (core.legacyId) meta.lastLegacy = core.legacyId;
   if (core.character) meta.lastCharacter = core.character.id;
   meta.lastChoiceLog = (core.choiceLog || []).slice(-6).map(entry => ({
@@ -227,6 +242,8 @@ function summary(meta) {
     endingCount: meta.endings.length,
     hiddenCleared: meta.hiddenEvents.slice(),
     hiddenTotal: TOTAL_HIDDEN,
+    achievements: meta.achievements.slice(),
+    achievementCount: meta.achievements.length,
     lastEnding: meta.lastEnding,
     lastLegacy: meta.lastLegacy,
     lastChoiceLog: meta.lastChoiceLog.slice()

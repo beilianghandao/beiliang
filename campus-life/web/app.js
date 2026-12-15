@@ -34,6 +34,8 @@ let lastTime = performance.now();
 let seedCode = randomSeedCode(Math.random);
 // 打开「选择日志」前的界面，关掉日志时原样回去
 let logHistory = null;
+// 从结局页打开图鉴/因果面板：关闭面板时要回到结局页，而不是掉回校园画布
+let endingReturn = false;
 let replyHtml = '';
 // 换面板会改高度，「查看选择日志」这类链接可能正好落到刚才选项的位置上，
 // 连点两下就会点穿。每次换面板后短暂屏蔽点击（280ms），正常点击完全无感。
@@ -162,7 +164,11 @@ function startGame() {
   if (!result.blank) { seedCode = result.code; syncSeedCode(); }
   // 新开局会覆盖上一局；先把旧的进行中存档清掉，避免读档入口指回旧进度
   Save.clearRun();
-  core = new GameCore(selected, { seedCode, playthrough: (meta.playthroughs || 0) + 1, legacyId: legacyPick || null });
+  core = new GameCore(selected, {
+    seedCode, playthrough: (meta.playthroughs || 0) + 1, legacyId: legacyPick || null,
+    // 跨周目累计已解锁成就：已拿过的成就直接并入本局，元成就「图鉴完全体」可跨周目达成
+    historyAchievements: meta.achievements || []
+  });
   enterGame();
 }
 
@@ -172,6 +178,7 @@ function enterGame(options = {}) {
   // 先把所有角色的场景立绘丢进加载队列，避免进游戏后小人先是用线条画、再突然变成立绘
   preloadStandees(CHARACTERS.map(c => c.id).concat(NPCS.map(n => n.id)));
   runRecorded = false;
+  endingReturn = false;
   world = new CampusWorld();
   selectScreen.classList.add('hidden'); gameScreen.classList.remove('hidden');
   canvas = $('#campus'); ctx = canvas.getContext('2d');
@@ -236,10 +243,12 @@ function resumeGame() {
     return;
   }
   core = restored;
+  meta = Save.readMeta();
+  // 旧存档不一定带有跨周目累计的成就：把 meta 里已解锁过的成就并入
+  (meta.achievements || []).forEach(id => { if (!core.achievements.includes(id)) core.achievements.push(id); });
   selected = core.character.id;
   seedCode = core.seedCode;
   syncSeedCode();
-  meta = Save.readMeta();
   enterGame({ resume: true });
 }
 
@@ -359,6 +368,12 @@ function updateNearby(nearby) {
 }
 
 function openModal(name, html, mode = '') {
+  // 离开考场界面（查看选择日志 / 图鉴 / 因果）时先暂停单题倒计时并停表，
+  // 回来时由 showQuestion 恢复计时，避免暂停期间的时间被算成超时。
+  if (modal === 'exam' && name !== 'exam') {
+    stopExamTicker();
+    if (core && core.examTimer) core.pauseExam(Date.now());
+  }
   modal = name; modalMode = mode; stopArt();
   swapGuard = performance.now() + 280;
   world.setInput(0, 0); Object.keys(world.keys).forEach(key => world.keys[key] = false);
@@ -367,7 +382,17 @@ function openModal(name, html, mode = '') {
   modalMask.classList.toggle('story-mask', mode === 'story');
   modalMask.classList.toggle('scene-mode', mode === 'scene');
 }
-function closeModal() { modal = ''; modalMode = ''; stopArt(); stopExamTicker(); modalMask.classList.add('hidden'); modalContent.innerHTML = ''; }
+function closeModal() {
+  // 从结局页打开的图鉴 / 因果面板：关闭时回到结局页（core.ending 仍保留着整局结算）
+  if (endingReturn && modal !== 'ending' && core && core.ending) {
+    endingReturn = false;
+    showEnding(core.ending);
+    return;
+  }
+  if (modal === 'exam' && core && core.examTimer) core.pauseExam(Date.now());
+  endingReturn = false;
+  modal = ''; modalMode = ''; stopArt(); stopExamTicker(); modalMask.classList.add('hidden'); modalContent.innerHTML = '';
+}
 
 function stopArt() { if (artLoop) cancelAnimationFrame(artLoop); artLoop = null; }
 function startArt(canvasEl, art) {
@@ -409,6 +434,9 @@ function showLog() {
 function closeLog() {
   const back = logHistory; logHistory = null;
   if (!back) { closeModal(); updateHUD(); return; }
+  // 从考场打开日志：openModal 时已暂停计时，回来重绘当前题并恢复计时（不能回放旧 HTML，
+  // 否则倒计时停在旧数字且 examTimer 还在走，下一次作答会被误判超时）。
+  if (back.name === 'exam') { showQuestion(); return; }
   // 原样还原刚才那一屏：之前对 reply 调 showReply() 用的是全局 replyHtml，
   // 而多轮问答是直接 openModal('reply', ...) 打开的，replyHtml 里是空串，
   // 结果「回到刚才的地方」回到一块空白面板（看起来像直接掉回地图）。
@@ -574,6 +602,8 @@ function causeRow(entry) {
 }
 
 function showCause() {
+  // 结局页点进来的因果面板：关闭时回到结局页
+  if (modal === 'ending') endingReturn = true;
   const report = core.causeReport();
   const filter = CAUSE_TYPES[causeFilter] ? causeFilter : 'all';
   const entries = filter === 'all' ? report.entries : report.entries.filter(entry => entry.type === filter);
@@ -728,6 +758,7 @@ function exportTimelineImage() {
 }
 
 function showEnding(ending) {
+  endingReturn = false;
   const unlocked = Save.legacyOptions(meta).filter(option => option.unlocked);
   const savedLine = runRecorded
     ? `<div class="ending-legacy"><b>本局已存入存档</b><span>第 ${meta.playthroughs} 周目完成 · 下一周目可继承 ${unlocked.length} 项 · 隐藏事件 ${(meta.hiddenEvents || []).length} / ${Save.TOTAL_HIDDEN}</span></div>`
@@ -839,6 +870,8 @@ function semesterChartHTML(scores, highlightIndex = -1, captionOverride = '') {
 }
 
 function showAchievements() {
+  // 结局页点进来的成就图鉴：关闭时回到结局页
+  if (modal === 'ending') endingReturn = true;
   const list = buildAchievementList(core.achievementSnapshot(), core.achievements);
   const unlocked = list.filter(item => item.unlocked).length;
   const hiddenLeft = list.filter(item => item.masked).length;
@@ -855,7 +888,7 @@ function showAchievements() {
 
 // ============ 期末考倒计时 ============
 
-let examTicker = null, examTimeoutBusy = false;
+let examTicker = null, examTimeoutBusy = false, examTimeoutHandle = null;
 function startExamTicker() {
   stopExamTicker(); examTimeoutBusy = false;
   examTicker = setInterval(() => {
@@ -871,15 +904,21 @@ function startExamTicker() {
       examTimeoutBusy = true;
       if (card) card.classList.add('exam-timeout-flash');
       const note = $('#exam-note'); if (note) note.textContent = '时间到 · 本题按错处理，自动进入下一题';
-      setTimeout(() => {
+      examTimeoutHandle = setTimeout(() => {
+        examTimeoutHandle = null;
         const result = core.timeoutExamQuestion(Date.now());
+        if (modal !== 'exam') { examTimeoutBusy = false; return; }
         if (result && result.finished) handleExamFinished();
         else { showQuestion(); examTimeoutBusy = false; }
       }, 700);
     }
   }, 100);
 }
-function stopExamTicker() { if (examTicker) clearInterval(examTicker); examTicker = null; }
+function stopExamTicker() {
+  if (examTicker) clearInterval(examTicker); examTicker = null;
+  if (examTimeoutHandle) clearTimeout(examTimeoutHandle); examTimeoutHandle = null;
+  examTimeoutBusy = false;
+}
 
 function handleExamFinished() {
   stopExamTicker();
@@ -924,7 +963,8 @@ on('#achv-button', 'click', showAchievements);
 document.addEventListener('visibilitychange', () => {
   if (!core) return;
   if (document.hidden) { core.pauseExam(Date.now()); saveCurrentRun(false); }
-  else core.resumeExam(Date.now());
+  // 只有停留在考场界面时才自动恢复；在日志/图鉴等面板里由返回考场时再恢复
+  else if (modal === 'exam') core.resumeExam(Date.now());
 });
 window.addEventListener('beforeunload', () => { if (core) Save.saveRun(core); });
 
