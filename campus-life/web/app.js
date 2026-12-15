@@ -1,6 +1,6 @@
 const { CHARACTERS, STAT_META, EVENTS, NPCS, REQUESTS, CHAIN_EVENTS, semesterLabel, statName } = CampusRequire('content');
 const { GameCore, EXAM_QUESTION_MS } = CampusRequire('core');
-const { buildChoiceLogView } = CampusRequire('choicelog');
+const { groupChoiceLogBySemester } = CampusRequire('choicelog');
 const { randomSeedCode, resolveSeedInput, applySeedInput } = CampusRequire('random');
 const Save = CampusRequire('save');
 const { CampusRenderer, drawSceneArt, preloadStandees } = CampusRequire('renderer');
@@ -438,14 +438,18 @@ function showReply(html = replyHtml) {
 
 function showLog() {
   logHistory = modal && modal !== 'log' ? { name: modal, html: modalContent.innerHTML, mode: modalMode } : null;
-  const entries = buildChoiceLogView(core.choiceLog);
-  const list = entries.length ? entries.map(item => `
+  const groups = groupChoiceLogBySemester(core.choiceLog);
+  const list = groups.length ? groups.map(group => `
+    <section class="log-group" data-semester="${group.semester}">
+      <div class="log-group-head"><b>${group.semesterName}</b><span class="log-group-count">${group.entries.length} 次选择</span></div>
+      ${group.entries.map(item => `
     <div class="log-entry">
-      <div class="log-meta"><span>${item.semesterName} · 第 ${item.week} 周</span><span class="log-scene">${item.sceneName}</span></div>
+      <div class="log-meta"><span>第 ${item.week} 周</span><span class="log-scene">${item.sceneName}</span></div>
       <div class="log-quest">${item.questTitle}</div>
       <div class="log-choice">${item.choiceText}</div>
       <div class="log-effects">${item.effects.map(e => `<span class="effect-item ${e.value >= 0 ? 'positive' : 'negative'}">${e.name} ${e.value >= 0 ? '+' : ''}${e.value}</span>`).join('')}<span class="log-flag${item.repeat ? ' repeat' : ''}">${item.repeatLabel}</span></div>
-    </div>`).join('') : '<p class="log-empty">还没有做过任何选择，去校园里走走吧。</p>';
+    </div>`).join('')}
+    </section>`).join('') : '<p class="log-empty">还没有做过任何选择，去校园里走走吧。</p>';
   openModal('log', `<article class="small-panel log-panel"><button class="panel-close" data-action="close-log">×</button><div class="panel-kicker">CHOICE LOG</div><h2 class="panel-title">选择日志</h2><div class="log-list">${list}</div><button class="primary-button" data-action="close-log">回到刚才的地方</button></article>`);
 }
 

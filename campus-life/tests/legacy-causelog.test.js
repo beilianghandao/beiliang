@@ -9,7 +9,7 @@
 const assert = require('assert');
 const { CHARACTERS, NPCS, EVENTS, LEGACY_OPTIONS, HIDDEN_EVENTS, statName } = require('../miniprogram/data/content');
 const { GameCore } = require('../miniprogram/engine/core');
-const { buildChoiceLogView } = require('../miniprogram/engine/choicelog');
+const { buildChoiceLogView, groupChoiceLogBySemester } = require('../miniprogram/engine/choicelog');
 const Save = require('../miniprogram/engine/save');
 
 const SEED = 'K7M2QX';
@@ -386,6 +386,37 @@ test('选择回看：还原出来的日志是深拷贝，改它不影响原存�
   const restored = GameCore.restore(saved);
   restored.choiceLog[0].effects.knowledge = 9999;
   assert.notStrictEqual(saved.choiceLog[0].effects.knowledge, 9999);
+});
+
+
+test('选择日志按学期分组：跨学期时每组有标题、计数与各自的记录 (#60)', () => {
+  const game = new GameCore('lin', SEED);
+  game.applyChoice('library', 0, 0);
+  // 手动拨到第二学期再做一次选择，得到跨学期的日志
+  game.semester = 2; game.week = 1; game.absoluteWeek = 5;
+  game.applyChoice('canteen', 0, 0);
+  const groups = groupChoiceLogBySemester(game.choiceLog);
+  assert.strictEqual(groups.length, 2, '两个学期应当分成两组');
+  assert.strictEqual(groups[0].semester, 2, '最新学期排最前');
+  assert.strictEqual(groups[1].semester, 1);
+  assert.ok(groups[0].semesterName && groups[0].semesterName !== groups[1].semesterName);
+  assert.strictEqual(groups[0].entries.length, 1);
+  assert.strictEqual(groups[1].entries.length, 1);
+  assert.ok(groups.every(group => group.entries.every(item => item.id && item.questTitle && item.effects)));
+  // 空日志 / 空输入都返回空分组，不抛错
+  assert.deepStrictEqual(groupChoiceLogBySemester([]), []);
+  assert.deepStrictEqual(groupChoiceLogBySemester(null), []);
+});
+
+test('同一学期多条记录归进同一组，组内保持倒序 (#60)', () => {
+  const entries = [
+    { id: 'a', type: 'quest', semester: 1, week: 1, sceneId: 'library', sceneName: '图书馆', title: 'A', questTitle: 'A', choice: 'x', effects: { mood: 1 } },
+    { id: 'b', type: 'quest', semester: 1, week: 2, sceneId: 'canteen', sceneName: '食堂', title: 'B', questTitle: 'B', choice: 'y', effects: { mood: 1 } },
+    { id: 'c', type: 'quest', semester: 2, week: 4, sceneId: 'dorm', sceneName: '寝室', title: 'C', questTitle: 'C', choice: 'z', effects: { mood: 1 } }
+  ];
+  const groups = groupChoiceLogBySemester(entries);
+  assert.deepStrictEqual(groups.map(group => group.semester), [2, 1]);
+  assert.deepStrictEqual(groups[1].entries.map(item => item.questTitle), ['B', 'A']);
 });
 
 console.log(`\nAll ${passed} legacy & causelog tests passed.`);

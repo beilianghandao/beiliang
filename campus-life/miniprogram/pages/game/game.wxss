@@ -73,6 +73,10 @@
 .log-panel .panel-kicker, .log-panel .panel-title { text-align: center; }
 .log-list { margin-top: 8rpx; max-height: 46vh; overflow-y: auto; }
 .log-entry { padding: 20rpx 0; border-bottom: 1rpx dashed #e0dccd; }
+.log-group { margin-top: 22rpx; }
+.log-group-head { display: flex; justify-content: space-between; align-items: center; padding: 10rpx 16rpx; border-radius: 12rpx; background: #f1ede0; }
+.log-group-head text:first-child { font-size: 21rpx; font-weight: bold; color: #4f6354; letter-spacing: 2rpx; }
+.log-group-count { font-size: 17rpx; color: #9a896e; }
 .log-meta { display: flex; justify-content: space-between; font-size: 19rpx; color: #9a896e; }
 .log-scene { color: #7f8d7d; }
 .log-quest { margin-top: 8rpx; font-size: 24rpx; font-weight: 600; color: #43564b; }

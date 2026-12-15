@@ -1,6 +1,6 @@
 const { STAT_META, EVENTS, NPCS, REQUESTS, CHAIN_EVENTS, semesterLabel, statName } = require('../../data/content');
 const { GameCore, EXAM_QUESTION_MS } = require('../../engine/core');
-const { buildChoiceLogView } = require('../../engine/choicelog');
+const { groupChoiceLogBySemester } = require('../../engine/choicelog');
 const Save = require('../../engine/save');
 const { CampusRenderer, drawSceneArt } = require('../../engine/renderer');
 const { CampusWorld } = require('../../engine/world');
@@ -58,7 +58,7 @@ function drawTimelinePoster(ctx, entries, ending, characterName, width, height) 
 
 Page({
   data: {
-    modal: '', nearby: null, joyX: 0, joyY: 0, examReady: false, sceneProgress: [], logEntries: [], seedCode: '',
+    modal: '', nearby: null, joyX: 0, joyY: 0, examReady: false, sceneProgress: [], logGroups: [], seedCode: '',
     eventBadge: 0, causeCount: 0, legacyInfo: '', hiddenText: '',
     causeFilter: 'all', cause: null,
     toastVisible: false, toastTitle: '', toastDetail: '',
@@ -693,7 +693,7 @@ Page({
       this.stopExamTicker();
     }
     this.logReturnModal = this.data.modal;
-    this.setData({ modal: 'log', logEntries: buildChoiceLogView(this.core.choiceLog) });
+    this.setData({ modal: 'log', logGroups: groupChoiceLogBySemester(this.core.choiceLog) });
   },
   panelLocked() { return Date.now() - (this.swapAt || 0) < 300; },
 
@@ -702,11 +702,11 @@ Page({
     this.logReturnModal = '';
     // 从考场打开日志：showQuestion 会恢复计时、刷新倒计时并重启 ticker
     if (back === 'exam') {
-      this.setData({ logEntries: [] });
+      this.setData({ logGroups: [] });
       this.showQuestion();
       return;
     }
-    this.setData({ modal: back, logEntries: [] });
+    this.setData({ modal: back, logGroups: [] });
     if (back === 'scene' || back === 'quest' || back === 'reply') setTimeout(() => this.drawSceneArt(), 80);
   },
 
