@@ -848,7 +848,14 @@ class GameCore {
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
-    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    // pendingChains 是「连锁 id 的字符串数组」，不能当对象展开：
+    // 展开会把 'roll-call' 变成 {"0":"r","1":"o",...} 这种字符索引对象，
+    // resolveChain 按 id 查不到，就再也处理不了了（issue #44）。
+    // 只接受真实存在的连锁 id 字符串，非法元素过滤掉，不产生脏数据结构。
+    core.pendingChains = [];
+    (state.pendingChains || []).forEach(id => {
+      if (typeof id === 'string' && CHAIN_EVENTS[id] && !core.pendingChains.includes(id)) core.pendingChains.push(id);
+    });
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;

@@ -8,7 +8,7 @@
  *
  * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
  */
-const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, semesterLabel } = require('../data/content');
+const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, CHAIN_EVENTS, semesterLabel } = require('../data/content');
 const { decodeSeed, encodeSeed } = require('./random');
 const { achievementById } = require('../data/achievements');
 
@@ -292,6 +292,18 @@ function cloneObjects(value) {
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
 }
 
+// 连锁事件 id 清洗：pendingChains 在引擎里是「连锁 id 的字符串数组」，
+// 写档时必须原样保留这些字符串——当成对象克隆会把它们全部丢掉，
+// 读档后已经到期、等你处理的连锁事件就凭空消失了（issue #44）。
+// 只保留真实存在的连锁 id 并去重，脏 id 顺手过滤掉。
+function normalizeChainIds(value) {
+  const result = [];
+  (Array.isArray(value) ? value : []).forEach(id => {
+    if (typeof id === 'string' && CHAIN_EVENTS[id] && !result.includes(id)) result.push(id);
+  });
+  return result;
+}
+
 function sanitizeStats(raw, fallback) {
   const stats = {};
   STAT_KEYS.forEach(key => {
@@ -395,7 +407,7 @@ function normalizeRun(raw) {
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),
-    pendingChains: cloneObjects(state.pendingChains),
+    pendingChains: normalizeChainIds(state.pendingChains),
     absoluteWeek,
     choiceLog,
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
