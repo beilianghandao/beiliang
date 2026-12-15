@@ -71,7 +71,7 @@ campus-life/
   web/sprite-lab.html        # 人物建模对照页（4 角色 × 4 朝向 × 走动/静止）
   web/walk-lab.html          # 步态对照页（一个周期 6 帧）
   scripts/                   # 构建、静态服务器与检查脚本
-  tests/                     # 11 个测试文件：core.test.js 核心玩法、seed.test.js 种子、legacy-causelog.test.js 继承因果、achievements-exam.test.js 成就考试、save-resume.test.js 存档续玩、docs.test.js 文案一致性、request-chain.test.js 请求连锁、seed-timeline.test.js 种子时间轴、exam-timer.test.js 考试倒计时、achievements-edge.test.js 成就边界、issue-regressions.test.js 问题回归
+  tests/                     # 12 个测试文件：core.test.js 核心玩法、seed.test.js 种子、legacy-causelog.test.js 继承因果、achievements-exam.test.js 成就考试、save-resume.test.js 存档续玩、docs.test.js 文案一致性、request-chain.test.js 请求连锁、seed-timeline.test.js 种子时间轴、exam-timer.test.js 考试倒计时、achievements-edge.test.js 成就边界、issue-regressions.test.js 问题回归、life-choice-loop.test.js 人生选择回路
   tools/                     # 抠图与调色脚本（只在改素材时用）
   generated-assets/          # AI 生成的原始立绘与走路帧（素材源，游戏运行不读取）
 
