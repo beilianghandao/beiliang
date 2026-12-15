@@ -52,6 +52,12 @@ const appSource = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
   if (!modules[match[1]]) throw new Error(`web/app.js 要的模块 "${match[1]}" 不在 modules 里`);
 });
 
+/* 产物统一用 LF。工作区里的源码可能带 CRLF（Windows 上 core.autocrlf=true 会把
+   LF 转成 CRLF），直接拼接就会把行尾一起写进 bundle：内容其实没变，git 却会认为
+   整个文件都改了——每次构建都产生几千行无意义的 diff，别人根本 review 不动。
+   统一成 LF 之后，构建产物与仓库里存的一致，在任何机器上重建都得到同一个文件。 */
+output = output.replace(/\r\n/g, '\n');
+
 fs.writeFileSync(path.join(root, 'web/bundle.js'), output);
 
 /* 给 index.html 里的脚本加上内容指纹：
