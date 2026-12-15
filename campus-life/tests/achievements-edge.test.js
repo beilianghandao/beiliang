@@ -154,4 +154,30 @@ test('五个结局成就名称与描述互不重复，且各锁定一个 endingI
   });
 });
 
+// ---- 回归：步步高进度条与连续上升判定一致（issue #43） ----
+
+test('步步高：连续 3 场严格上升时进度 3/3 且解锁', () => {
+  const snapshot = { ...freshSnapshot(), examScores: [60, 70, 80] };
+  assert.deepStrictEqual(achievementById('exam-rise').progress(snapshot), [3, 3]);
+  assert.strictEqual(achievementById('exam-rise').check(snapshot), true);
+});
+
+test('步步高：成绩下降或持平时进度回落，不再显示满格', () => {
+  const a = achievementById('exam-rise');
+  const down = { ...freshSnapshot(), examScores: [80, 70, 60] };
+  assert.strictEqual(a.check(down), false);
+  assert.deepStrictEqual(a.progress(down), [1, 3]);
+  const flat = { ...freshSnapshot(), examScores: [70, 70, 80] };
+  assert.strictEqual(a.check(flat), false);
+  assert.deepStrictEqual(a.progress(flat), [2, 3]);
+  const mixed = { ...freshSnapshot(), examScores: [60, 80, 70, 90] };
+  assert.deepStrictEqual(a.progress(mixed), [2, 3]);
+});
+
+test('步步高：没有成绩时为 0/3，只考一场为 1/3', () => {
+  const a = achievementById('exam-rise');
+  assert.deepStrictEqual(a.progress({ ...freshSnapshot(), examScores: [] }), [0, 3]);
+  assert.deepStrictEqual(a.progress({ ...freshSnapshot(), examScores: [88] }), [1, 3]);
+});
+
 console.log(`\nAll ${passed} achievement edge tests passed.`);
