@@ -1046,6 +1046,14 @@ const ACHIEVEMENT_CATEGORIES = {
 
 // tier: bronze 铜 / silver 银 / gold 金
 // hidden: true 为隐藏成就——图鉴中只显示「？？？」，解锁后才显形
+
+// 期末成绩从最近一场往回数的连续上升场次（上限 3），供「步步高」进度条使用
+function examRisingStreak(scores) {
+  const list = scores || [];
+  let streak = list.length ? 1 : 0;
+  for (let i = list.length - 1; i > 0 && list[i] > list[i - 1]; i--) streak += 1;
+  return Math.min(streak, 3);
+}
 const ACHIEVEMENTS = [
   // ---- 图鉴：故事收集与场景探索 ----
   // 门槛按一周目可达上限校准（8 学期 × 4 周 = 32 次选择，最多完成 32 段不同故事）。
@@ -1079,7 +1087,7 @@ const ACHIEVEMENTS = [
   { id: 'exam-perfect-3', cat: 'exam', icon: '神', tier: 'gold', name: '考神附体', desc: '累计三场期末考全部答对', check: s => s.perfectExams >= 3, progress: s => [s.perfectExams, 3] },
   { id: 'exam-90', cat: 'exam', icon: '优', tier: 'gold', name: '高分通过', desc: '一次期末考取得 90 分以上', check: s => s.bestExamScore >= 90, progress: s => [s.bestExamScore, 90] },
   { id: 'exam-no-timeout', cat: 'exam', icon: '速', tier: 'bronze', name: '从容应考', desc: '完成一整场期末考且没有超时题', check: s => s.calmExams >= 1, progress: s => [s.calmExams, 1] },
-  { id: 'exam-rise', cat: 'exam', icon: '梯', tier: 'silver', name: '步步高', desc: '期末成绩连续 3 个学期上升', check: s => s.examScores.length >= 3 && s.examScores.slice(-3).every((score, i, arr) => i === 0 || score > arr[i - 1]), progress: s => [Math.min(s.examScores.length, 3), 3] },
+  { id: 'exam-rise', cat: 'exam', icon: '梯', tier: 'silver', name: '步步高', desc: '期末成绩连续 3 个学期上升', check: s => s.examScores.length >= 3 && s.examScores.slice(-3).every((score, i, arr) => i === 0 || score > arr[i - 1]), progress: s => [examRisingStreak(s.examScores), 3] },
   { id: 'honor-graduate', cat: 'exam', icon: '誉', tier: 'gold', name: '荣誉毕业生', desc: '以 85 分以上的四年均分毕业', check: s => s.graduated && s.avgExamScore >= 85, progress: s => [s.avgExamScore, 85] },
   { id: 'all-pass', cat: 'exam', icon: '稳', tier: 'silver', name: '稳过四年', desc: '八场期末考成绩全部不低于 60', check: s => s.graduated && s.examScores.length >= 8 && s.examScores.every(score => score >= 60), progress: s => [s.examScores.filter(score => score >= 60).length, 8] },
   { id: 'calm-graduate', cat: 'exam', icon: '定', tier: 'gold', name: '从容毕业', desc: '整个大学期间期末考从未超时', check: s => s.graduated && s.calmExams >= 8, progress: s => [s.calmExams, 8] },
@@ -1957,6 +1965,7 @@ class GameCore {
       legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
       achievements: this.achievements.slice(),
       achievementLog: this.achievementLog.map(entry => ({ ...entry })),
+      pendingAchievements: this.pendingAchievements.slice(),
       energyLowReached: this.energyLowReached, bestExamScore: this.bestExamScore,
       perfectExams: this.perfectExams, calmExams: this.calmExams,
       perfectScoreExams: this.perfectScoreExams, minExamScore: this.minExamScore,
@@ -2009,6 +2018,11 @@ class GameCore {
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
     if (state.achievements !== undefined) core.achievements = state.achievements.slice();
     if (state.achievementLog !== undefined) core.achievementLog = state.achievementLog.map(item => ({ ...item }));
+    if (Array.isArray(state.pendingAchievements)) {
+      core.pendingAchievements = state.pendingAchievements
+        .filter(id => achievementById(id) && core.achievements.includes(id))
+        .filter((id, index, list) => list.indexOf(id) === index);
+    }
     if (state.energyLowReached !== undefined) core.energyLowReached = state.energyLowReached;
     if (state.bestExamScore !== undefined) core.bestExamScore = state.bestExamScore;
     if (state.perfectExams !== undefined) core.perfectExams = state.perfectExams;
@@ -2487,6 +2501,11 @@ function normalizeRun(raw) {
     if (achievementById(id) && !achievements.includes(id)) achievements.push(id);
   });
   const achievementLog = cloneObjects(state.achievementLog).filter(item => achievements.includes(item.id));
+  // 待弹出的成就飘条队列：只保留确实已解锁且不重复的成就 id
+  const pendingAchievements = [];
+  stringList(state.pendingAchievements).forEach(id => {
+    if (achievementById(id) && achievements.includes(id) && !pendingAchievements.includes(id)) pendingAchievements.push(id);
+  });
 
   const choiceLog = cloneObjects(state.choiceLog).slice(-RUN_MAX_CHOICES).map(item => ({
     ...item,
@@ -2533,6 +2552,7 @@ function normalizeRun(raw) {
     hiddenCleared: stringList(state.hiddenCleared),
     achievements,
     achievementLog,
+    pendingAchievements,
     energyLowReached: !!state.energyLowReached,
     bestExamScore: Math.round(clampNum(state.bestExamScore, 0, 100, 0)),
     perfectExams: Math.max(0, intOr(state.perfectExams, 0)),
