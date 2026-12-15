@@ -248,4 +248,38 @@ test('超时判错的答案在成绩统计里按错题计算', () => {
   assert.strictEqual(outcome.semesterResult.timeouts, 4);
 });
 
+test('超时闪烁期点击答案只判错一次，迟到的超时回调不再判错下一题（#28）', () => {
+  const game = readyGame();
+  game.startExam(0);
+  game.tickExam(EXAM_QUESTION_MS);
+  const answer = game.answerExam(0, EXAM_QUESTION_MS + 1); // 闪烁期点击：当前题按超时判错
+  assert.strictEqual(answer.timedOut, true);
+  assert.deepStrictEqual(game.examAnswers, [-1]);
+  assert.strictEqual(game.timeoutExamQuestion(EXAM_QUESTION_MS + 700), null, '旧回调迟到时不能结算下一题');
+  assert.deepStrictEqual(game.examAnswers, [-1]);
+  assert.strictEqual(game.examTimeouts, 1);
+});
+
+test('正常作答进入下一题后，上一题残留的超时回调不会生效（#28）', () => {
+  const game = readyGame();
+  game.startExam(0);
+  game.answerExam(1, EXAM_QUESTION_MS - 1);
+  assert.deepStrictEqual(game.examAnswers, [1]);
+  assert.strictEqual(game.timeoutExamQuestion(EXAM_QUESTION_MS + 700), null);
+  assert.deepStrictEqual(game.examAnswers, [1]);
+  assert.strictEqual(game.examTimeouts, 0);
+});
+
+test('双端超时回调校验题目序号，并在闪烁期禁止作答（#28 源码约束）', () => {
+  const fsLocal = require('fs');
+  const pathLocal = require('path');
+  const root = pathLocal.resolve(__dirname, '..');
+  const web = fsLocal.readFileSync(pathLocal.join(root, 'web/app.js'), 'utf8');
+  const mp = fsLocal.readFileSync(pathLocal.join(root, 'miniprogram/pages/game/game.js'), 'utf8');
+  assert.ok(/const forIndex = core\.examAnswers\.length;/.test(web), 'Web 超时回调应记录题目序号');
+  assert.ok(/if \(examTimeoutBusy\) return;/.test(web), 'Web 闪烁期应忽略作答点击');
+  assert.ok(/const forIndex = this\.core\.examAnswers\.length;/.test(mp), '小程序超时回调应记录题目序号');
+  assert.ok(/if \(this\.answering \|\| this\.examTimeoutBusy\) return;/.test(mp), '小程序闪烁期应忽略作答点击');
+});
+
 console.log(`\nAll ${passed} exam timer tests passed.`);

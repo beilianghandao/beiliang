@@ -944,13 +944,16 @@ function startExamTicker() {
     const bar = $('#exam-timer-bar'); if (bar) bar.style.width = `${t.remaining / EXAM_QUESTION_MS * 100}%`;
     if (t.timedOut && !examTimeoutBusy) {
       examTimeoutBusy = true;
+      const forIndex = core.examAnswers.length;
       if (card) card.classList.add('exam-timeout-flash');
       const note = $('#exam-note'); if (note) note.textContent = '时间到 · 本题按错处理，自动进入下一题';
       examTimeoutHandle = setTimeout(() => {
         examTimeoutHandle = null;
+        // 题目已经变化（闪烁期作答 / 面板切换）：旧回调作废，不能重复判错
+        if (modal !== 'exam' || core.examAnswers.length !== forIndex) { examTimeoutBusy = false; return; }
         const result = core.timeoutExamQuestion(Date.now());
-        if (modal !== 'exam') { examTimeoutBusy = false; return; }
-        if (result && result.finished) handleExamFinished();
+        if (!result) { examTimeoutBusy = false; return; }
+        if (result.finished) handleExamFinished();
         else { showQuestion(); examTimeoutBusy = false; }
       }, 700);
     }
@@ -1095,6 +1098,8 @@ modalContent.addEventListener('click', event => {
   }
   const answer = event.target.closest('[data-answer]');
   if (answer) {
+    // 超时闪烁期禁止作答：等延迟超时回调统一结算，避免连续判错两题
+    if (examTimeoutBusy) return;
     core.answerExam(Number(answer.dataset.answer), Date.now());
     saveRunSilently(true); // 每题都落档：中途关掉页面也能从下一题接上
     if (core.examAnswers.length >= core.currentExam.length) handleExamFinished();

@@ -751,12 +751,20 @@ Page({
       });
       if (t.timedOut && !this.examTimeoutBusy) {
         this.examTimeoutBusy = true;
+        const forIndex = this.core.examAnswers.length;
         this.setData({ examTimeoutFlash: true });
         this.examTimeoutHandle = setTimeout(() => {
           this.examTimeoutHandle = null;
+          // 题目已经变化（闪烁期作答 / 面板切换）：旧回调作废，不能重复判错
+          if (this.data.modal !== 'exam' || this.core.examAnswers.length !== forIndex) {
+            this.setData({ examTimeoutFlash: false });
+            this.examTimeoutBusy = false;
+            return;
+          }
           const result = this.core.timeoutExamQuestion(Date.now());
           this.setData({ examTimeoutFlash: false });
-          if (result && result.finished) this.handleExamFinished();
+          if (!result) { this.examTimeoutBusy = false; return; }
+          if (result.finished) this.handleExamFinished();
           else { this.showQuestion(); this.examTimeoutBusy = false; }
         }, 700);
       }
@@ -768,9 +776,17 @@ Page({
     this.examTimeoutBusy = false;
   },
   answerExam(event) {
-    if (this.answering) return;
+    // 超时闪烁期禁止作答：等延迟超时回调统一结算，避免连续判错两题
+    if (this.answering || this.examTimeoutBusy) return;
     this.answering = true;
+    const beforeCount = this.core.examAnswers.length;
     this.core.answerExam(Number(event.currentTarget.dataset.index), Date.now());
+    // 本题已经结算：取消排队中的超时回调，防止它在 700ms 后再判错下一题
+    if (this.core.examAnswers.length > beforeCount && this.examTimeoutHandle) {
+      clearTimeout(this.examTimeoutHandle);
+      this.examTimeoutHandle = null;
+    }
+    if (this.data.examTimeoutFlash) this.setData({ examTimeoutFlash: false });
     // 每答一题就落档：中途退出，下次还能从下一题接着考
     if (this.core.examAnswers.length < this.core.currentExam.length) this.autosave(true);
     setTimeout(() => {
