@@ -59,7 +59,7 @@ test('achievementById 支持已定义 id，未知 id 返回 null', () => {
 
 // ---- 图鉴遮罩与显形 ----
 
-test('初始图鉴返回全部 50 项，其中 8 项隐藏成就被遮罩', () => {
+test('初始图鉴返回全部 51 项，其中 8 项隐藏成就被遮罩', () => {
   const list = buildAchievementList(freshSnapshot(), []);
   assert.strictEqual(list.length, ACHIEVEMENTS.length);
   assert.strictEqual(list.filter(item => item.masked).length, HIDDEN_ACHIEVEMENTS.length);
@@ -141,12 +141,12 @@ test('调整每学期周数后，reachableStories 与 story-all 门槛同步变�
   assert.strictEqual(storyAll.check({ ...snapshot, completedCount: 40 }), true);
 });
 
-test('五个结局成就名称与描述互不重复，且各锁定一个 endingId', () => {
+test('六个结局成就名称与描述互不重复，且各锁定一个 endingId', () => {
   const endingItems = ACHIEVEMENTS.filter(item => item.desc && item.desc.includes('结局毕业'));
-  assert.strictEqual(endingItems.length, 5);
+  assert.strictEqual(endingItems.length, 6);
   const names = endingItems.map(item => item.name);
-  assert.strictEqual(new Set(names).size, 5);
-  const endings = ['scholar', 'leader', 'maker', 'sunshine', 'ordinary'];
+  assert.strictEqual(new Set(names).size, 6);
+  const endings = ['scholar', 'leader', 'maker', 'sunshine', 'beloved', 'ordinary'];
   endings.forEach(endingId => {
     const matched = evaluateAchievements({ ...freshSnapshot(), graduated: true, endingId }, [])
       .filter(item => item.desc && item.desc.includes('结局毕业'));

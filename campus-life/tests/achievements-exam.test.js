@@ -1,7 +1,7 @@
 /* 专项测试：成就系统（achievements）与期末考倒计时（exam timer）
  *
  * 覆盖两条能力：
- *   1. 成就系统——50 项成就（42 常规 + 8 隐藏）；判定为纯函数，
+ *   1. 成就系统——51 项成就（43 常规 + 8 隐藏）；判定为纯函数，
  *      解锁走 pending 队列，隐藏成就在图鉴里默认遮罩，元成就需要两轮判定。
  *   2. 期末考倒计时——单题 30 秒限时，超时按错处理（记 -1），
  *      切后台暂停 / 回前台恢复；时间由调用方注入，引擎自身确定性可复现。
@@ -20,8 +20,8 @@ function test(name, fn) {
 
 // ---- 成就声明完整性 ----
 
-test('成就总数 50 项，其中隐藏成就 8 项，且 id 无重复', () => {
-  assert.strictEqual(ACHIEVEMENTS.length, 50);
+test('成就总数 51 项，其中隐藏成就 8 项，且 id 无重复', () => {
+  assert.strictEqual(ACHIEVEMENTS.length, 51);
   assert.strictEqual(HIDDEN_ACHIEVEMENTS.length, 8);
   const ids = ACHIEVEMENTS.map(item => item.id);
   assert.strictEqual(new Set(ids).size, ids.length);
@@ -133,12 +133,12 @@ test('完整通关一次（32 次选择全不同）后，所有故事收集成�
   });
 });
 
-// ---- 回归：五种结局都有对应成就（issue #33） ----
+// ---- 回归：六种结局都有对应成就（issue #33 / #55） ----
 
-test('五种结局每种都有且仅有一个对应成就', () => {
-  const endings = ['scholar', 'leader', 'maker', 'sunshine', 'ordinary'];
+test('六种结局每种都有且仅有一个对应成就', () => {
+  const endings = ['scholar', 'leader', 'maker', 'sunshine', 'beloved', 'ordinary'];
   const endingAchievements = ACHIEVEMENTS.filter(item => item.desc && item.desc.includes('结局毕业'));
-  assert.strictEqual(endingAchievements.length, 5, '应有 5 个结局成就');
+  assert.strictEqual(endingAchievements.length, 6, '应有 6 个结局成就');
   endings.forEach(endingId => {
     const snapshot = { ...SNAPSHOT_BASE, graduated: true, endingId };
     const matched = evaluateAchievements(snapshot, []).filter(item => item.desc && item.desc.includes('结局毕业'));
@@ -153,6 +153,19 @@ test('leader 与 maker 结局分别解锁众人之光、造梦之手', () => {
   const makerSnap = { ...SNAPSHOT_BASE, graduated: true, endingId: 'maker' };
   const makerIds = evaluateAchievements(makerSnap, []).map(item => item.id);
   assert.ok(makerIds.includes('dream-maker'), 'maker 应解锁 dream-maker');
+});
+
+test('beloved 结局对应成就「众望所归」存在且仅在该结局解锁', () => {
+  const item = ACHIEVEMENTS.find(a => a.name === '众望所归');
+  assert.ok(item, '应存在「众望所归」成就');
+  assert.ok(/beloved/.test(item.id), '成就 id 应体现 beloved');
+  const belovedSnap = { ...SNAPSHOT_BASE, graduated: true, endingId: 'beloved' };
+  const matched = evaluateAchievements(belovedSnap, []).filter(a => a.id === item.id);
+  assert.strictEqual(matched.length, 1, 'beloved 结局应解锁「众望所归」');
+  const otherSnap = { ...SNAPSHOT_BASE, graduated: true, endingId: 'sunshine' };
+  const unmatched = evaluateAchievements(otherSnap, []).filter(a => a.id === item.id);
+  assert.strictEqual(unmatched.length, 0, '其他结局不应解锁「众望所归」');
+  assert.ok(item.desc.includes('被许多人记得的人'));
 });
 
 // ---- 引擎内成就解锁流程 ----
