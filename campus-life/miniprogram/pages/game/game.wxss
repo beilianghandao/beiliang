@@ -302,3 +302,19 @@
 .status-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12rpx; margin-top: 10rpx; }
 .status-foot .achv-count { color: #8a7b52; font-size: 19rpx; letter-spacing: 1rpx; margin-top: 0; }
 .save-chip { flex: 0 0 auto; padding: 8rpx 18rpx; border-radius: 12rpx; border: 1rpx solid #b9b39f; background: rgba(255,253,244,.8); color: #6f7b6c; font-size: 19rpx; line-height: 1.2; }
+
+/* 结局页判定依据 */
+.ending-basis { width: 100%; margin: 22rpx 0 8rpx; padding: 18rpx; border-radius: 16rpx; background: #f6f2e7; text-align: left; box-sizing: border-box; }
+.ending-basis-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10rpx; flex-wrap: wrap; margin-bottom: 10rpx; }
+.ending-basis-title { font-size: 21rpx; font-weight: bold; color: #4f6354; letter-spacing: 2rpx; }
+.ending-basis-note { font-size: 17rpx; color: #948a72; }
+.ending-basis-top { display: flex; gap: 10rpx; flex-wrap: wrap; margin-bottom: 10rpx; }
+.ending-basis-highlight { display: flex; gap: 6rpx; align-items: baseline; padding: 6rpx 14rpx; border-radius: 20rpx; background: #e8eddf; color: #5c745e; font-size: 17rpx; }
+.ending-basis-highlight-value { color: #40584a; font-weight: bold; }
+.ending-basis-row { display: flex; align-items: baseline; gap: 10rpx; padding: 8rpx 12rpx; border-radius: 10rpx; font-size: 17rpx; color: #7d8478; }
+.ending-basis-row.chosen { background: #e9efe1; color: #4b6452; font-weight: bold; }
+.ending-basis-tag { flex: 0 0 auto; color: #6c7a6b; }
+.ending-basis-detail { flex: 1; line-height: 1.5; }
+.ending-basis-score { flex: 0 0 auto; color: #9b774d; font-size: 19rpx; }
+.ending-basis-row.chosen .ending-basis-score { color: #40604a; }
+.ending-basis-foot { margin-top: 10rpx; font-size: 16rpx; color: #a09a8a; line-height: 1.6; }

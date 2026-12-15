@@ -757,6 +757,8 @@ class GameCore {
       this.ending = {
         ...ending, score: avg, examScores: [...this.examScores], stats: { ...this.stats },
         relation: this.affinitySummary(), timeline: [...this.timeline],
+        // 判定依据：让结局页能解释「为什么是这个结局」
+        basis: this.endingBasis(avg),
         seed: this.seed, seedCode: this.seedCode
       };
       this.checkAchievements();
@@ -773,17 +775,23 @@ class GameCore {
     return { semesterResult: result, nextSemester: this.semester, nextSemesterName: semesterLabel(this.semester) };
   }
 
-  pickEnding(avgExam) {
+  // 六个基础结局共用的评分口径：pickEnding 与 endingBasis 都从这里取，避免两处漂移
+  endingScores(avgExam) {
     const s = this.stats;
     const relation = this.affinitySummary();
-    const scores = {
-      scholar: s.knowledge + avgExam,
+    const avg = Number(avgExam) || 0;
+    return {
+      scholar: s.knowledge + avg,
       leader: s.social + s.practice,
-      maker: s.practice + s.knowledge * 0.5 + avgExam * 0.3,
+      maker: s.practice + s.knowledge * 0.5 + avg * 0.3,
       sunshine: s.mood + s.fitness,
       // 「众望所归」看的是关系总分：和很多人处出关系，才配得上这一档
       beloved: relation.met >= BELOVED_MIN_TIES ? Math.round(relation.total * BELOVED_WEIGHT) : 0
     };
+  }
+
+  pickEnding(avgExam) {
+    const scores = this.endingScores(avgExam);
     const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
     let best = order[0];
     order.forEach(id => { if (scores[id] > scores[best]) best = id; });
@@ -792,6 +800,54 @@ class GameCore {
     const fallback = ENDINGS.find(e => e.id === 'ordinary') || ENDINGS[0];
     if (scores[best] < 100) return fallback;
     return ENDINGS.find(e => e.id === best) || fallback;
+  }
+
+  // 结局判定依据：每个候选结局拿了多少分、怎么算出来的、最终命中哪一条
+  endingBasis(avgExam) {
+    const s = this.stats;
+    const relation = this.affinitySummary();
+    const avg = Math.round(Number(avgExam) || 0);
+    const scores = this.endingScores(avgExam);
+    const order = ['scholar', 'leader', 'maker', 'sunshine', 'beloved'];
+    let winner = order[0];
+    order.forEach(id => { if (scores[id] > scores[winner]) winner = id; });
+    const reached = scores[winner] >= 100;
+    const chosen = reached ? winner : 'ordinary';
+    const format = value => {
+      const rounded = Math.round(value * 10) / 10;
+      return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    };
+    const meta = {
+      scholar: { tag: '学术深造', detail: `学识 ${s.knowledge} + 均分 ${avg}` },
+      leader: { tag: '学生领袖', detail: `人缘 ${s.social} + 实践 ${s.practice}` },
+      maker: { tag: '创新实践', detail: `实践 ${s.practice} + 学识×0.5(${format(s.knowledge * 0.5)}) + 均分×0.3(${format(avg * 0.3)})` },
+      sunshine: { tag: '温暖人生', detail: `心态 ${s.mood} + 体魄 ${s.fitness}` },
+      beloved: {
+        tag: '众望所归',
+        detail: relation.met >= BELOVED_MIN_TIES
+          ? `关系总分 ${relation.total} × 1.2（${relation.met} 段关系）`
+          : `关系人数 ${relation.met} < ${BELOVED_MIN_TIES}，不计分`
+      }
+    };
+    const rows = order.map(id => ({
+      id, tag: meta[id].tag, detail: meta[id].detail, score: scores[id],
+      display: format(scores[id]), active: id === chosen, enough: scores[id] >= 100
+    }));
+    const topStats = Object.keys(s).map(key => ({ key, name: effectLabel(key), value: s[key] }))
+      .sort((a, b) => b.value - a.value || a.key.localeCompare(b.key)).slice(0, 2);
+    const winnerTag = meta[winner].tag;
+    return {
+      threshold: 100,
+      winner,
+      winnerTag,
+      chosen,
+      reached,
+      note: reached
+        ? `最高分「${winnerTag}」${format(scores[winner])} 分 ≥ 100，按此结局结算`
+        : `最高分「${winnerTag}」${format(scores[winner])} 分未达 100，按「未来可期」结算`,
+      rows,
+      topStats
+    };
   }
 
   // 存档是一份快照：返回的都是副本，调用方改动返回值不会污染当前这一局

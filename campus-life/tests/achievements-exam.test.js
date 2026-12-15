@@ -310,4 +310,69 @@ test('引擎与数据层仍不出现非确定性随机来源', () => {
   });
 });
 
+
+// ---- 结局判定依据（#56） ----
+
+test('endingBasis 与 pickEnding 逐项一致，并给出五个候选结局的得分', () => {
+  const cases = [
+    { knowledge: 80, fitness: 20, mood: 10, social: 10, practice: 10, avg: 80, expect: 'scholar' },
+    { knowledge: 10, fitness: 10, mood: 40, social: 60, practice: 40, avg: 60, expect: 'leader' },
+    { knowledge: 30, fitness: 10, mood: 10, social: 10, practice: 80, avg: 80, expect: 'maker' },
+    { knowledge: 10, fitness: 70, mood: 60, social: 10, practice: 10, avg: 50, expect: 'sunshine' },
+    { knowledge: 0, fitness: 0, mood: 0, social: 0, practice: 0, avg: 50, expect: 'ordinary' }
+  ];
+  cases.forEach(item => {
+    const game = new GameCore('lin', SEED);
+    game.stats = { knowledge: item.knowledge, fitness: item.fitness, mood: item.mood, social: item.social, practice: item.practice };
+    const basis = game.endingBasis(item.avg);
+    assert.strictEqual(game.pickEnding(item.avg).id, item.expect);
+    assert.strictEqual(basis.chosen, item.expect, `${JSON.stringify(item)} 的判定依据应与 pickEnding 一致`);
+    assert.strictEqual(basis.winner, basis.chosen === 'ordinary' ? basis.winner : item.expect);
+    assert.strictEqual(basis.reached, item.expect !== 'ordinary');
+    assert.strictEqual(basis.rows.length, 5);
+    assert.deepStrictEqual(basis.rows.map(row => row.id), ['scholar', 'leader', 'maker', 'sunshine', 'beloved']);
+    assert.strictEqual(basis.rows.filter(row => row.active).length, item.expect === 'ordinary' ? 0 : 1);
+    basis.rows.forEach(row => {
+      assert.ok(row.tag && row.detail && row.display !== undefined);
+      assert.strictEqual(row.score, game.endingScores(item.avg)[row.id]);
+    });
+    assert.ok(basis.note.includes('最高分'));
+    assert.strictEqual(basis.topStats.length, 2);
+    assert.ok(basis.topStats[0].value >= basis.topStats[1].value, '高光属性按数值降序');
+  });
+});
+
+test('beloved 结局的依据写明关系总分与人数门槛；不足 3 人时不计分', () => {
+  const game = new GameCore('lin', SEED);
+  game.stats = { knowledge: 10, fitness: 10, mood: 10, social: 10, practice: 10 };
+  game.affinity = { npc1: 60, npc2: 60, npc3: 60 };
+  const basis = game.endingBasis(40);
+  assert.strictEqual(basis.winner, 'beloved');
+  assert.strictEqual(basis.chosen, 'beloved');
+  const row = basis.rows.find(item => item.id === 'beloved');
+  assert.ok(row.detail.includes('关系总分') && row.detail.includes('3 段关系'));
+  assert.ok(row.score >= 100 && row.active);
+
+  const lonely = new GameCore('lin', SEED);
+  lonely.stats = { knowledge: 0, fitness: 0, mood: 0, social: 0, practice: 0 };
+  lonely.affinity = { npc1: 80 };
+  const lonelyRow = lonely.endingBasis(10).rows.find(item => item.id === 'beloved');
+  assert.strictEqual(lonelyRow.score, 0);
+  assert.ok(lonelyRow.detail.includes('不计分'));
+});
+
+test('毕业结算会带上判定依据，双端结局页渲染该区块 (#56)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const web = read('web/app.js');
+  const wxml = read('miniprogram/pages/game/game.wxml');
+  const webCss = read('web/styles.css');
+  const mpWxss = read('miniprogram/pages/game/game.wxss');
+  assert.ok(/basis: this\.endingBasis\(avg\)/.test(read('miniprogram/engine/core.js')), 'finishExam 生成的结局要带 basis');
+  assert.ok(web.includes('ending.basis') && web.includes('ending-basis-row'), 'Web 结局页应渲染判定依据');
+  assert.ok(wxml.includes('ending.basis.rows') && wxml.includes('ending-basis'), '小程序结局页应渲染判定依据');
+  assert.ok(webCss.includes('.ending-basis{') && mpWxss.includes('.ending-basis {'), '双端都要有判定依据样式');
+});
+
 console.log(`\nAll ${passed} achievements & exam tests passed.`);
