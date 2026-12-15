@@ -446,4 +446,16 @@ test('熵源只允许出现在界面层，界面造出来的码引擎一定认',
   assert.doesNotThrow(() => new GameCore('lin', code));
 });
 
+
+test('小程序重新选择角色时会同时清掉 run 存档与旧进度 (#61)', () => {
+  const gameSrc = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/game/game.js'), 'utf8');
+  const restartBody = (gameSrc.match(/restart\(\)\s*\{([^}]*)\}/) || [])[1] || '';
+  assert.ok(/Save\.clearRun\(\)/.test(restartBody), 'restart() 必须清掉当前对局存档 run');
+  assert.ok(/Save\.clearProgress\(\)/.test(restartBody), 'restart() 仍要清掉旧的续玩进度');
+  assert.ok(/navigateBack/.test(restartBody), '清档后返回选角页');
+  // 选角页确实是从 readRun 恢复「继续上次的大学」卡片：只清 progress 不够
+  const selectSrc = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/select/select.js'), 'utf8');
+  assert.ok(/readRun\(/.test(selectSrc), '选角页的继续入口读取的是 run 存档');
+});
+
 console.log(`\nAll ${passed} seed tests passed.`);

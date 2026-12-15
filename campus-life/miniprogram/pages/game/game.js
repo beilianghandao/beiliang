@@ -871,5 +871,7 @@ Page({
     });
   },
 
-  restart() { Save.clearProgress(); wx.navigateBack({ delta: 1 }); }
+  // 重新选择角色要放弃当前这一局：进行中存档（run）和旧的续玩进度一起清掉，
+  // 否则返回选角页时 refreshResume() 还会读到旧档，继续显示「继续上次的大学」
+  restart() { Save.clearRun(); Save.clearProgress(); wx.navigateBack({ delta: 1 }); }
 });
