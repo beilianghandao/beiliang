@@ -121,6 +121,7 @@ class GameCore {
     this.legacyId = null;
     this.legacyEnergyBonus = 0; // 遗物带来的每周额外精力
     this.hiddenCleared = [];    // 本局完成过的隐藏事件 id
+    this.dialogueProgress = {}; // 过程问答进度：key="场景:任务" → 已完成的轮数（下一轮从该下标继续）
 
     // ===== 因果记录：每一次选择，以及它后来影响了什么 =====
     this.choiceSeq = 0;
@@ -402,7 +403,10 @@ class GameCore {
 
   // ============ 关系 ============
 
-  affinityOf(npcId) { return this.affinity[npcId] || 0; }
+  affinityOf(npcId) {
+    const value = Number(this.affinity[npcId]);
+    return Number.isFinite(value) ? value : 0;
+  }
   affinityTierOf(npcId) { return affinityTier(this.affinityOf(npcId)); }
   npcOfScene(sceneId) { return NPCS.find(n => n.event === sceneId) || null; }
 
@@ -431,11 +435,12 @@ class GameCore {
     };
   }
 
-  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔
+  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔；好感钳制在 0~100
   applyAffinityDelta(npcId, delta) {
     const before = this.affinityTierOf(npcId).name;
-    this.affinity[npcId] = (this.affinity[npcId] || 0) + delta;
-    const total = this.affinityOf(npcId);
+    const step = Number(delta) || 0;
+    const total = clamp(Math.round(this.affinityOf(npcId) + step), 0, 100);
+    this.affinity[npcId] = total;
     const tier = affinityTier(total);
     if (tier.name !== before) {
       this.markTimeline('affinity', `和${this.npcName(npcId)}的关系${delta >= 0 ? '更进了一步' : '淡了下去'}`, `${total} · ${tier.name}`, delta >= 0 ? 'warm' : 'cold');
@@ -489,7 +494,8 @@ class GameCore {
   }
 
   // 统一结算属性/精力，角色特长与好感度加成都收在这里
-  applyEffects(effects, options = {}) {    const { sceneId = null, factor = 1, npcId = null } = options;
+  applyEffects(effects, options = {}) {
+    const { sceneId = null, factor = 1, npcId = null } = options;
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
@@ -677,6 +683,11 @@ class GameCore {
   /* 过程问答：一段任务先聊 3~4 轮，每轮只影响属性、不推进周数，
      最后那一轮才交给 applyChoice 结算（推进 1 周、写日志、触发请求与连锁）。
      rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。 */
+  // 过程问答进度：该任务已经完成的过程轮数（下一次应从该下标继续）
+  dialogueRoundOf(sceneId, questIndex) {
+    return this.dialogueProgress[`${sceneId}:${questIndex}`] || 0;
+  }
+
   applyDialogueChoice(sceneId, questIndex, roundIndex, choiceIndex) {
     if (this.examReady || this.ending) return null;
     const scene = EVENTS[sceneId];
@@ -684,28 +695,26 @@ class GameCore {
     if (!quest) return null;
     if (quest.requires && !this.hiddenUnlocked(quest)) return null;
     const rounds = quest.rounds || [];
-    const round = rounds[roundIndex];
+    const lastRound = rounds.length - 1;   // 最后一轮是结算轮，只能交给 applyChoice
+    const roundNo = Number(roundIndex);
+    if (!Number.isInteger(roundNo) || roundNo < 0 || roundNo >= lastRound) return null;
+    const key = `${sceneId}:${questIndex}`;
+    if (roundNo !== (this.dialogueProgress[key] || 0)) return null;
+    const round = rounds[roundNo];
     const choice = round && round.choices && round.choices[choiceIndex];
     if (!choice) return null;
 
-    const key = `${sceneId}:${questIndex}`;
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.5 : 1;
-    const applied = {};
-    Object.keys(choice.effects || {}).forEach(k => {
-      const raw = choice.effects[k] || 0;
-      let value = Math.round(raw * factor);
-      // 过程问答里正收益至少给 1，别因为递减变成 0 让人白点一次
-      if (k !== 'energy' && raw > 0) value = Math.max(1, value);
-      applied[k] = value;
-      if (k === 'energy') this.energy = clamp(this.energy + value);
-      else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
-    });
+    // 过程问答同样走 applyEffects：角色特长与关系 ×1.3 加成都生效
+    const npc = this.npcOfScene(sceneId);
+    const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
+    this.dialogueProgress[key] = roundNo + 1;
     if (this.energy < 20) this.energyLowReached = true;
     const emotion = this.buildEmotion(applied, 0, scene.speaker);
     this.checkAchievements();
 
-    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length, emotion };
+    return { reply: choice.reply, applied, repeat, roundIndex: roundNo, roundsLength: rounds.length, emotion };
   }
 
   applyChoice(sceneId, questIndex, choiceIndex) {
@@ -732,6 +741,7 @@ class GameCore {
 
     this.visited[key] = (this.visited[key] || 0) + 1;
     if (!this.completed.includes(key)) this.completed.push(key);
+    delete this.dialogueProgress[key];   // 整段故事已结算，过程轮进度清零
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
     if (relation) this.log.unshift(`和${relation.name}更近了一步（好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}，当前 ${relation.total} · ${relation.tier.name}）。`);
     if (hidden && !this.hiddenCleared.includes(quest.id)) this.hiddenCleared.push(quest.id);
@@ -939,6 +949,7 @@ class GameCore {
       choiceSeq: this.choiceSeq,
       seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
       timeline: this.timeline.map(item => ({ ...item })),
+      dialogueProgress: { ...this.dialogueProgress },
       playthrough: this.playthrough, legacyId: this.legacyId,
       legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
       achievements: this.achievements.slice(),
@@ -973,11 +984,20 @@ class GameCore {
     core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
     core.log = (state.log || []).slice();
-    core.affinity = { ...(state.affinity || {}) };
+    // 好感度只接受有限数字并夹到 0~100，脏档里的字符串不能让关系总分变成 NaN
+    const affinity = {};
+    Object.keys(state.affinity || {}).forEach(id => {
+      const value = Number(state.affinity[id]);
+      if (Number.isFinite(value)) affinity[id] = clamp(Math.round(value), 0, 100);
+    });
+    core.affinity = affinity;
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
-    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    // pendingChains 是字符串事件 id 数组：不能被 {...item} 展开成字符索引对象
+    core.pendingChains = (state.pendingChains || [])
+      .map(item => (typeof item === 'string' ? item : (item && item.id) || null))
+      .filter(Boolean);
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
@@ -991,6 +1011,15 @@ class GameCore {
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
     core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    // 过程问答进度：只接受正整数，旧存档没有该字段时保持空
+    if (state.dialogueProgress && typeof state.dialogueProgress === 'object') {
+      const progress = {};
+      Object.keys(state.dialogueProgress).forEach(key => {
+        const n = Math.floor(Number(state.dialogueProgress[key]));
+        if (Number.isFinite(n) && n > 0) progress[key] = n;
+      });
+      core.dialogueProgress = progress;
+    }
     core.examAnswers = (state.examAnswers || []).slice();
     core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）

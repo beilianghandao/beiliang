@@ -22,4 +22,19 @@ function buildChoiceLogView(entries) {
   }));
 }
 
-module.exports = { buildChoiceLogView };
+// 按学期分组：组内仍是「最新在前」，组间按学期从新到旧。
+// 选择日志面板用这份结构渲染「学期标题 + 该学期记录」，不再是一整条平铺列表。
+function groupChoiceLogBySemester(entries) {
+  const groups = [];
+  const indexBySemester = {};
+  buildChoiceLogView(entries).forEach(item => {
+    if (!(item.semester in indexBySemester)) {
+      indexBySemester[item.semester] = groups.length;
+      groups.push({ semester: item.semester, semesterName: item.semesterName, entries: [] });
+    }
+    groups[indexBySemester[item.semester]].entries.push(item);
+  });
+  return groups;
+}
+
+module.exports = { buildChoiceLogView, groupChoiceLogBySemester };

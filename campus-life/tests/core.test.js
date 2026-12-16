@@ -449,13 +449,23 @@ test('答应请求加好感度，拒绝则掉好感度', () => {
   assert.ok(!game.pendingRequests().some(item => item.id === request.id));
 });
 
-test('拒绝请求会拉低好感度', () => {
+test('拒绝请求会拉低好感度，且好感度不会跌破 0（#51）', () => {
   const game = new GameCore('lin', SEED);
   game.applyChoice('library', 0, 0);
   const request = game.pendingRequests()[0];
+  game.affinity[request.npc] = 20; // 先有基础好感，才能看出被拉低
   const refused = game.resolveRequest(request.id, 1);
   assert.ok(refused.affinity < 0);
-  assert.strictEqual(game.affinityOf(request.npc), refused.affinity);
+  assert.strictEqual(game.affinityOf(request.npc), 20 + refused.affinity);
+  assert.strictEqual(refused.total, 20 + refused.affinity);
+
+  // 好感度为 0 时再拒绝：变化量仍是负数，但数值被夹在 0，不出现负数
+  const fresh = new GameCore('lin', SEED);
+  fresh.applyChoice('library', 0, 0);
+  const first = fresh.pendingRequests()[0];
+  const atZero = fresh.resolveRequest(first.id, 1);
+  assert.ok(atZero.affinity < 0);
+  assert.strictEqual(fresh.affinityOf(first.npc), 0, '好感度下限为 0');
 });
 
 test('好感度达到门槛才解锁更高级的请求', () => {

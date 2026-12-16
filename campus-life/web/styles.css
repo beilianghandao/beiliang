@@ -381,3 +381,29 @@
 .basis-score-main small{font-size:11px;color:#8d9186}
 .basis-score-value{font:600 16px "Courier New",monospace;color:#8f7447}
 .basis-score.picked .basis-score-value{color:#4f715e}
+
+/* ===== 故事面板关闭按钮（#58）：场景 / 任务 / 请求 / 连锁面板右上角 × ===== */
+.story-close{top:14px;right:14px;width:38px;height:38px;padding:0;border-radius:50%;background:#fffdf1eb;border:1px solid #4e6f5933;color:#5b7465;font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px #1e312940;z-index:6;cursor:pointer;transition:.18s}
+.story-close:hover{background:#f0f4e6;color:#33513f;transform:scale(1.06)}
+
+/* ===== 选择日志按学期分组（#60） ===== */
+.log-group{margin-top:14px}
+.log-group:first-child{margin-top:2px}
+.log-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:10px;background:#eef2e4;color:#4c6455;font-size:12px}
+.log-group-head b{font-size:14px;letter-spacing:.5px}
+.log-group-head span{font-size:11px;color:#8a9789}
+.log-group .log-entry{padding:12px 4px}
+.log-group .log-entry:last-child{border-bottom:0}
+
+/* ===== 390px 窄屏：头部换行，按钮全部收进视口且不被状态卡遮挡（#57） ===== */
+@media(max-width:760px){
+  .game-header{z-index:5;flex-wrap:wrap;row-gap:8px;column-gap:10px;align-items:center}
+  .brand{flex:1 1 auto;min-width:0}
+  .brand b{font-size:18px;white-space:nowrap}
+  .brand-seal{width:42px;height:42px;flex:0 0 auto}
+  .week-pill{margin-left:auto;padding:8px 12px;font-size:11px;white-space:nowrap}
+  #seed-pill{display:none}
+  .header-right{flex:1 1 100%;justify-content:space-between;gap:6px;flex-wrap:nowrap}
+  .header-button{width:40px;height:40px;flex:0 0 auto}
+  .status-card{top:118px}
+}

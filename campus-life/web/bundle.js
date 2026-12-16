@@ -930,43 +930,301 @@ EXTRA_QUESTS.lake.push(
 );
 
 // 为每段剧情建立五轮连续问答：前四轮塑造过程，最后一轮执行原有最终选择。
+// 前四轮按场景定制（#50）：图书馆 / 教学楼 / 实验楼 / 食堂 / 公寓 / 体育馆 / 社团 / 青梧湖
+// 各有一套贴合场景日常的提问与选项，不再 64 段共用同一组模板。
+// 选项里的 {title} 会被替换成任务标题，因此 64 段任务的前四轮选项文本互不重复。
+
+const option = (text, hint, effects, reply) => ({ text, hint, effects, reply });
+
+const SCENE_ROUNDS = {
+  library: [
+    {
+      text: '图书馆里很安静，「{title}」被摊开在你们面前。你打算怎么面对？',
+      choices: [
+        option('先不急着评价，听对方把「{title}」慢慢讲完', '心态 +1', { mood: 1 }, '你把手机扣在桌上，安静听完了整件事。故事完整了，判断也就不再那么草率。'),
+        option('先去书架翻几份和「{title}」有关的旧资料', '学识 +1', { knowledge: 1 }, '旧报刊和落了灰的书脊里藏着线索，你抄下几行，心里有了底。')
+      ]
+    },
+    {
+      text: '闭馆的灯还亮着，关于「{title}」你还有地方没想透。接下来？',
+      choices: [
+        option('把问题拆成几条能在自习室查清的线索', '学识 +1', { knowledge: 1 }, '你在草稿纸上列出关键词，一条条找依据，模糊的地方渐渐清楚。'),
+        option('小声问问邻座的同学怎么看「{title}」', '人缘 +1', { social: 1 }, '邻座放下笔，想了想说出了一个你完全没考虑过的角度。')
+      ]
+    },
+    {
+      text: '窗外的天暗下来，「{title}」的进度却卡住了。你会？',
+      choices: [
+        option('合上书，先让自己缓一缓再继续', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你去窗边站了一会儿，回来时发现卡住的地方其实没那么难。'),
+        option('泡杯茶，把最难的那一条先啃下来', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '你硬着头皮把那一段读完，代价是有点累，但路通了。')
+      ]
+    },
+    {
+      text: '资料摊了一桌，「{title}」的轮廓渐渐清楚。最后一步？',
+      choices: [
+        option('把草稿推给同伴，听听不同的解读', '人缘 +1', { social: 1 }, '同伴指出了两处你没注意的空白，答案因此更完整。'),
+        option('独自核对一遍页码和出处再定稿', '学识 +1', { knowledge: 1 }, '你逐条核对了出处，把不确定的表述一一改掉。')
+      ]
+    }
+  ],
+  classroom: [
+    {
+      text: '下课铃响过，「{title}」还留在黑板边上。你怎么接住它？',
+      choices: [
+        option('拉着同组的人聊聊「{title}」，听他们怎么想', '人缘 +1', { social: 1 }, '几个人围在课桌边七嘴八舌，你听到了好几种当年没想过的答案。'),
+        option('先在笔记本上理清「{title}」的来龙去脉', '学识 +1', { knowledge: 1 }, '你把前因后果写成几行，混乱的线索第一次排成了顺序。')
+      ]
+    },
+    {
+      text: '老师留的思考题恰好撞上「{title}」。你准备？',
+      choices: [
+        option('把问题带进下一堂课，听听老师怎么讲', '学识 +1', { knowledge: 1 }, '老师随手画了一张图，你忽然明白这事该从哪一头看。'),
+        option('举手把这件小事拿出来和大家讨论', '人缘 +1', { social: 1 }, '教室里安静了一秒，随后响起细碎的附和声——原来很多人都在想同一件事。')
+      ]
+    },
+    {
+      text: '小组进度落后了，「{title}」又横在眼前。你？',
+      choices: [
+        option('重新分工，把最急的一环先认领下来', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '你把最赶的那部分接过手，键盘声一直响到傍晚。'),
+        option('先稳住大家的情绪，再一步步往前推', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你说了句“不急，先把能做的做了”，气氛松下来，进度反而快了。')
+      ]
+    },
+    {
+      text: '黑板擦干净之前，「{title}」还没落定。你打算？',
+      choices: [
+        option('留下来再问老师一句', '学识 +1', { knowledge: 1 }, '老师停下收拾讲义的手，给你补上了最关键的那半句。'),
+        option('把想法写成一小段，发到小组群里', '人缘 +1', { social: 1 }, '群里陆续冒出几个补充，你的那段话成了后面讨论的起点。')
+      ]
+    }
+  ],
+  lab: [
+    {
+      text: '实验室里仪器低声运转，「{title}」摆在你面前。第一步？',
+      choices: [
+        option('先复现一遍现象，把「{title}」的数据记清楚', '实践 +1', { practice: 1 }, '你把每一次读数都记进本子，误差比想象中小。'),
+        option('先把关于「{title}」的假设写下来，再决定怎么测', '学识 +1', { knowledge: 1 }, '写下来的假设被一条条划掉又补上，思路反而越来越清楚。')
+      ]
+    },
+    {
+      text: '第一组数据不太对劲，「{title}」需要更多证据。你？',
+      choices: [
+        option('重做一次，检查是不是操作出了问题', '实践 +1', { practice: 1 }, '重做的第三遍终于对上了，原来是加样时手抖了半滴。'),
+        option('翻出往年的实验记录对比一下', '学识 +1', { knowledge: 1 }, '旧记录里相同的偏差出现过一次，原因写得清清楚楚。')
+      ]
+    },
+    {
+      text: '实验做到深夜，「{title}」还在等结果。你？',
+      choices: [
+        option('停下来休息，明天带着清醒的脑子再来', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你把仪器调回待机，回去睡了个整觉。第二天一眼就看出了异常。'),
+        option('再做一轮，把误差压到最小', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '凌晨的实验室只剩仪器的嗡鸣，你把最后一组数据补齐了。')
+      ]
+    },
+    {
+      text: '仪器关掉之前，「{title}」有了初步结论。下一步？',
+      choices: [
+        option('请师兄师姐帮忙看一眼数据', '人缘 +1', { social: 1 }, '师兄指着曲线说“这里再补一组就更漂亮了”，你记在了心里。'),
+        option('自己把结论再复核一遍', '学识 +1', { knowledge: 1 }, '你重新推了一遍公式，确认每一步都站得住。')
+      ]
+    }
+  ],
+  canteen: [
+    {
+      text: '食堂热气腾腾，「{title}」就在饭桌边被提起。你？',
+      choices: [
+        option('边吃边听，先把「{title}」的来龙去脉听完整', '心态 +1', { mood: 1 }, '一口汤一口故事，你听完了全程，没有急着插话。'),
+        option('放下筷子，先想想「{title}」该怎么解决', '实践 +1', { practice: 1 }, '你在餐盘垫纸上画了几笔，居然真画出了一条路。')
+      ]
+    },
+    {
+      text: '打饭的队伍很长，「{title}」让你多想了会儿。你？',
+      choices: [
+        option('和同桌的人随口聊聊，听听他们的经历', '人缘 +1', { social: 1 }, '排队的十几分钟里，你听到了一个和自己完全不同的版本。'),
+        option('掏出手机查两句，把不清楚的地方弄明白', '学识 +1', { knowledge: 1 }, '搜索结果里有一条刚好解释了你的疑问。')
+      ]
+    },
+    {
+      text: '午饭快凉了，「{title}」却还没理出头绪。你？',
+      choices: [
+        option('先好好吃完这顿饭，别亏待自己', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你认真吃完了这顿热饭，胃暖了，心也跟着定了。'),
+        option('草草吃两口，赶在下午课前把事情理出顺序', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '你把步骤写在了纸巾背面，下午的课差点迟到。')
+      ]
+    },
+    {
+      text: '餐盘收好，「{title}」也有了点眉目。最后？',
+      choices: [
+        option('约同学一起把剩下的部分分工做掉', '人缘 +1', { social: 1 }, '你们端着餐盘约好时间，事情一下子轻了一半。'),
+        option('自己回去把细节再核对一遍', '学识 +1', { knowledge: 1 }, '回到桌前你重新过了一遍细节，避开了两个小坑。')
+      ]
+    }
+  ],
+  dorm: [
+    {
+      text: '寝室夜谈聊到「{title}」，灯却快熄了。你？',
+      choices: [
+        option('把「{title}」说出来，让大家知道你的想法', '人缘 +1', { social: 1 }, '黑暗里有人接了一句“我也是这么想的”，你忽然没那么孤单。'),
+        option('先安静听完「{title}」，再在心里慢慢消化', '心态 +1', { mood: 1 }, '你听着上铺翻身的动静，把这件事在心里翻来覆去想了很久。')
+      ]
+    },
+    {
+      text: '室友给了你一个没想过的角度，「{title}」有了新解法。你？',
+      choices: [
+        option('顺着这个角度多问几句', '人缘 +1', { social: 1 }, '室友越说越起劲，你们聊到台灯灭掉才停。'),
+        option('记在便签上，明天再去验证', '学识 +1', { knowledge: 1 }, '那张便签被你贴在了书桌正上方，第二天一抬头就看见。')
+      ]
+    },
+    {
+      text: '夜已经深了，「{title}」还悬着。你？',
+      choices: [
+        option('先睡一觉，养足精神再说', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你把闹钟往后拨了半小时，醒来时脑子清爽多了。'),
+        option('开着小台灯把最要紧的部分先写完', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '台灯的光圈里只有你和稿纸，写完时窗外已经泛白。')
+      ]
+    },
+    {
+      text: '晨光落在书桌上，「{title}」该有个决定。你？',
+      choices: [
+        option('和室友一起商量出个办法', '人缘 +1', { social: 1 }, '你们就着豆浆把办法定了下来，谁也没觉得是负担。'),
+        option('按自己的判断把它定下来', '学识 +1', { knowledge: 1 }, '你在便签上写下最终的决定，然后把它撕了下来。')
+      ]
+    }
+  ],
+  gym: [
+    {
+      text: '体育馆里鞋底摩擦声不断，「{title}」在你心里绕着。你？',
+      choices: [
+        option('先跑两圈，让脑子跟着身体想清「{title}」', '体魄 +1', { fitness: 1 }, '跑到第二圈呼吸顺了，堵在心里的事也跟着松开了。'),
+        option('坐上长凳，听听队友怎么看「{title}」', '人缘 +1', { social: 1 }, '队友一边缠护腕一边说，三言两语就点到了要害。')
+      ]
+    },
+    {
+      text: '训练间隙，「{title}」又冒了出来。你？',
+      choices: [
+        option('给自己定个小目标，一步步往前推', '实践 +1', { practice: 1 }, '你把大目标拆成了今天能完成的一小段，心里踏实了。'),
+        option('请教练帮忙看看，这件事该怎么拆', '人缘 +1', { social: 1 }, '教练吹了声哨，用训练计划给你打了个比方。')
+      ]
+    },
+    {
+      text: '体力快到极限了，「{title}」也在考验你。你？',
+      choices: [
+        option('补水休息，先恢复状态', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你靠着墙喝完半瓶水，等心跳慢下来才重新站起来。'),
+        option('咬牙把最后一组做完', '体魄 +1 · 精力 -2', { fitness: 1, energy: -2 }, '最后两下几乎是靠意志撑完的，但做完的那一刻很痛快。')
+      ]
+    },
+    {
+      text: '哨声响起，「{title}」的最后一步摆在眼前。你？',
+      choices: [
+        option('拉上队友一起冲', '人缘 +1', { social: 1 }, '你们击了个掌，把最后一程并肩跑完。'),
+        option('自己扛下最关键的那一段', '体魄 +1', { fitness: 1 }, '你深吸一口气，把最吃力的那一段接了过来。')
+      ]
+    }
+  ],
+  club: [
+    {
+      text: '社团活动室里彩排正在进行，「{title}」被摆上了桌面。你？',
+      choices: [
+        option('先听听大家对「{title}」的创意，不急着否定', '人缘 +1', { social: 1 }, '你忍住了打断的冲动，结果听到了一个比原方案更好的点子。'),
+        option('先把「{title}」的流程过一遍，看看哪里能落地', '实践 +1', { practice: 1 }, '你拿着流程表走了一遍，标出了两处一定会卡住的地方。')
+      ]
+    },
+    {
+      text: '意见开始分歧，「{title}」卡在中间。你？',
+      choices: [
+        option('提一个折中的方案，把分歧接住', '人缘 +1', { social: 1 }, '两拨人都愣了一下，然后几乎同时点了头。'),
+        option('查查往年活动是怎么处理的', '学识 +1', { knowledge: 1 }, '旧策划案里躺着几乎一样的分歧，还有他们当时的解法。')
+      ]
+    },
+    {
+      text: '活动日期逼近，「{title}」的进度有点紧。你？',
+      choices: [
+        option('先稳住节奏，别让慌乱带偏', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你让大家先停五分钟喝口水，回来时反而推进得更快。'),
+        option('认领最急的一环，现在就做', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '你抱着电脑坐到角落，把最急的那部分一口气做完了。')
+      ]
+    },
+    {
+      text: '灯光亮起前，「{title}」还差最后一步。你？',
+      choices: [
+        option('把决定权交给最了解这部分的伙伴', '人缘 +1', { social: 1 }, '你把话筒递过去，对方给出的答案比你想的还稳。'),
+        option('自己再检查一遍，确保不出错', '实践 +1', { practice: 1 }, '你沿着流程逐项对了一遍，在开场前修好了两处小疏漏。')
+      ]
+    }
+  ],
+  lake: [
+    {
+      text: '青梧湖边风很轻，「{title}」在脚步里慢慢浮上来。你？',
+      choices: [
+        option('绕着湖走一圈，让「{title}」在脚步里慢慢沉下来', '心态 +1', { mood: 1 }, '走到第三棵树时，你发现心里那股急劲已经散了。'),
+        option('找个长椅坐下，把「{title}」一条条列出来', '实践 +1', { practice: 1 }, '你对着水面把问题写满半页纸，再看时已经没那么可怕。')
+      ]
+    },
+    {
+      text: '水面映着云，「{title}」还没答案。你？',
+      choices: [
+        option('给朋友发条消息，听听别人怎么说', '人缘 +1', { social: 1 }, '消息发出去没多久，对方回了一段长长的语音。'),
+        option('回想课堂上讲过的相关内容', '学识 +1', { knowledge: 1 }, '你想起老师提过的一个案例，和眼前的情况几乎一模一样。')
+      ]
+    },
+    {
+      text: '天色渐晚，「{title}」让人有点疲惫。你？',
+      choices: [
+        option('停下来看看湖，先照顾心里的感受', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '晚风把水汽吹到脸上，你什么也没想，只是站了一会儿。'),
+        option('加快脚步往回走，赶在天黑前做完', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '你回到自习室时天刚擦黑，赶在天黑前把该做的做完了。')
+      ]
+    },
+    {
+      text: '最后一圈走完，「{title}」也该有归属了。你？',
+      choices: [
+        option('把想法说给同行的人听', '人缘 +1', { social: 1 }, '你说完之后，同行的人笑着说“那就这么办”。'),
+        option('在心里把它定下来，明天去做', '学识 +1', { knowledge: 1 }, '你对着湖面点了点头，像是在和自己签了一份小小的约定。')
+      ]
+    }
+  ]
+};
+
+const FALLBACK_ROUNDS = [
+  {
+    text: '听完对方的讲述，你对「{title}」有了更具体的感受。接下来，你准备怎样深入了解？',
+    choices: [
+      option('主动追问细节，确认真正重要的部分', '人缘 +1', { social: 1 }, '你的问题不尖锐，却总能问到关键处。对方也因此愿意分享那些原本不会说出的细节。'),
+      option('查阅相关资料，建立更完整的判断', '学识 +1', { knowledge: 1 }, '你从课程、案例和旧记录里找到线索。信息逐渐拼合，答案开始显露轮廓。')
+    ]
+  },
+  {
+    text: '推进「{title}」时出现了一个小阻碍。时间、精力和信息都不完美，你最先处理什么？',
+    choices: [
+      option('稳住节奏，先照顾自己的状态', '心态 +1 · 精力 +2', { mood: 1, energy: 2 }, '你没有让焦虑牵着走，而是先恢复节奏。慢一点并没有耽误你，反而让下一步更稳。'),
+      option('立刻拆解任务，先解决最急的一环', '实践 +1 · 精力 -2', { practice: 1, energy: -2 }, '你把最紧迫的问题单独拿出来处理。代价是有些疲惫，但阻塞被真正移开了。')
+    ]
+  },
+  {
+    text: '你逐渐意识到，「{title}」既需要自己的判断，也需要别人的视角。下一步怎么做？',
+    choices: [
+      option('邀请合适的人一起补充视角', '人缘 +1', { social: 1 }, '不同经历的人带来了你没想到的角度。答案不再只从一个人心里长出来。'),
+      option('独立推进核心部分，再听取反馈', '学识 +1', { knowledge: 1 }, '你先给出自己的完整思考，再把它交给反馈检验。独立思考与开放心态并不冲突。')
+    ]
+  }
+];
+
+function fillTitle(text, title) {
+  return String(text).replace(/\{title\}/g, title);
+}
+
 function buildDialogueRounds(events) {
-  Object.values(events).forEach(scene => {
-    scene.quests.forEach(quest => {
-      quest.rounds = [
-        {
-          text: quest.text,
-          choices: [
-            { text: '先认真倾听，理解事情背后的感受', hint: '心态 +1', effects: { mood: 1 }, reply: '你没有急着下结论，而是先让故事完整展开。真正的理解，往往始于愿意多听一会儿。' },
-            { text: '先梳理眼前问题，找出能行动的部分', hint: '实践 +1', effects: { practice: 1 }, reply: '你把混沌的处境拆成了可以处理的小块。虽然只是很小的一步，方向却已经清晰起来。' }
-          ]
-        },
-        {
-          text: `听完对方的讲述，你对“${quest.title}”有了更具体的感受。接下来，你准备怎样深入了解？`,
-          choices: [
-            { text: '主动追问细节，确认真正重要的部分', hint: '人缘 +1', effects: { social: 1 }, reply: '你的问题不尖锐，却总能问到关键处。对方也因此愿意分享那些原本不会说出的细节。' },
-            { text: '查阅相关资料，建立更完整的判断', hint: '学识 +1', effects: { knowledge: 1 }, reply: '你从课程、案例和旧记录里找到线索。信息逐渐拼合，答案开始显露轮廓。' }
-          ]
-        },
-        {
-          text: '推进过程中出现了一个小阻碍。时间、精力和信息都不完美，你最先处理什么？',
-          choices: [
-            { text: '稳住节奏，先照顾自己的状态', hint: '心态 +1 · 精力 +2', effects: { mood: 1, energy: 2 }, reply: '你没有让焦虑牵着走，而是先恢复节奏。慢一点并没有耽误你，反而让下一步更稳。' },
-            { text: '立刻拆解任务，先解决最急的一环', hint: '实践 +1 · 精力 -2', effects: { practice: 1, energy: -2 }, reply: '你把最紧迫的问题单独拿出来处理。代价是有些疲惫，但阻塞被真正移开了。' }
-          ]
-        },
-        {
-          text: '你逐渐意识到，这件事既需要自己的判断，也需要别人的视角。下一步怎么做？',
-          choices: [
-            { text: '邀请合适的人一起补充视角', hint: '人缘 +1', effects: { social: 1 }, reply: '不同经历的人带来了你没想到的角度。答案不再只从一个人心里长出来。' },
-            { text: '独立推进核心部分，再听取反馈', hint: '学识 +1', effects: { knowledge: 1 }, reply: '你先给出自己的完整思考，再把它交给反馈检验。独立思考与开放心态并不冲突。' }
-          ]
-        },
-        {
-          text: `最后，请为“${quest.title}”做出真正影响这段校园故事的选择。`,
-          choices: quest.choices
-        }
-      ];
+  Object.entries(events).forEach(([sceneId, scene]) => {
+    const theme = SCENE_ROUNDS[sceneId] || FALLBACK_ROUNDS;
+    (scene.quests || []).forEach(quest => {
+      const title = quest.title || '这件事';
+      const processRounds = theme.map(round => ({
+        text: fillTitle(round.text, title),
+        choices: round.choices.map(choice => ({
+          text: fillTitle(choice.text, title),
+          hint: choice.hint,
+          effects: { ...choice.effects },
+          reply: fillTitle(choice.reply, title)
+        }))
+      }));
+      quest.rounds = processRounds.concat([{
+        text: `最后，请为“${title}”做出真正影响这段校园故事的选择。`,
+        choices: quest.choices
+      }]);
     });
   });
 }
@@ -1279,6 +1537,7 @@ class GameCore {
     this.legacyId = null;
     this.legacyEnergyBonus = 0; // 遗物带来的每周额外精力
     this.hiddenCleared = [];    // 本局完成过的隐藏事件 id
+    this.dialogueProgress = {}; // 过程问答进度：key="场景:任务" → 已完成的轮数（下一轮从该下标继续）
 
     // ===== 因果记录：每一次选择，以及它后来影响了什么 =====
     this.choiceSeq = 0;
@@ -1560,7 +1819,10 @@ class GameCore {
 
   // ============ 关系 ============
 
-  affinityOf(npcId) { return this.affinity[npcId] || 0; }
+  affinityOf(npcId) {
+    const value = Number(this.affinity[npcId]);
+    return Number.isFinite(value) ? value : 0;
+  }
   affinityTierOf(npcId) { return affinityTier(this.affinityOf(npcId)); }
   npcOfScene(sceneId) { return NPCS.find(n => n.event === sceneId) || null; }
 
@@ -1589,11 +1851,12 @@ class GameCore {
     };
   }
 
-  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔
+  // 记一段好感变化：跨过档位时顺手在时间轴上留一笔；好感钳制在 0~100
   applyAffinityDelta(npcId, delta) {
     const before = this.affinityTierOf(npcId).name;
-    this.affinity[npcId] = (this.affinity[npcId] || 0) + delta;
-    const total = this.affinityOf(npcId);
+    const step = Number(delta) || 0;
+    const total = clamp(Math.round(this.affinityOf(npcId) + step), 0, 100);
+    this.affinity[npcId] = total;
     const tier = affinityTier(total);
     if (tier.name !== before) {
       this.markTimeline('affinity', `和${this.npcName(npcId)}的关系${delta >= 0 ? '更进了一步' : '淡了下去'}`, `${total} · ${tier.name}`, delta >= 0 ? 'warm' : 'cold');
@@ -1647,7 +1910,8 @@ class GameCore {
   }
 
   // 统一结算属性/精力，角色特长与好感度加成都收在这里
-  applyEffects(effects, options = {}) {    const { sceneId = null, factor = 1, npcId = null } = options;
+  applyEffects(effects, options = {}) {
+    const { sceneId = null, factor = 1, npcId = null } = options;
     const applied = {};
     Object.keys(effects || {}).forEach(key => {
       let value = effects[key];
@@ -1835,6 +2099,11 @@ class GameCore {
   /* 过程问答：一段任务先聊 3~4 轮，每轮只影响属性、不推进周数，
      最后那一轮才交给 applyChoice 结算（推进 1 周、写日志、触发请求与连锁）。
      rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。 */
+  // 过程问答进度：该任务已经完成的过程轮数（下一次应从该下标继续）
+  dialogueRoundOf(sceneId, questIndex) {
+    return this.dialogueProgress[`${sceneId}:${questIndex}`] || 0;
+  }
+
   applyDialogueChoice(sceneId, questIndex, roundIndex, choiceIndex) {
     if (this.examReady || this.ending) return null;
     const scene = EVENTS[sceneId];
@@ -1842,28 +2111,26 @@ class GameCore {
     if (!quest) return null;
     if (quest.requires && !this.hiddenUnlocked(quest)) return null;
     const rounds = quest.rounds || [];
-    const round = rounds[roundIndex];
+    const lastRound = rounds.length - 1;   // 最后一轮是结算轮，只能交给 applyChoice
+    const roundNo = Number(roundIndex);
+    if (!Number.isInteger(roundNo) || roundNo < 0 || roundNo >= lastRound) return null;
+    const key = `${sceneId}:${questIndex}`;
+    if (roundNo !== (this.dialogueProgress[key] || 0)) return null;
+    const round = rounds[roundNo];
     const choice = round && round.choices && round.choices[choiceIndex];
     if (!choice) return null;
 
-    const key = `${sceneId}:${questIndex}`;
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.5 : 1;
-    const applied = {};
-    Object.keys(choice.effects || {}).forEach(k => {
-      const raw = choice.effects[k] || 0;
-      let value = Math.round(raw * factor);
-      // 过程问答里正收益至少给 1，别因为递减变成 0 让人白点一次
-      if (k !== 'energy' && raw > 0) value = Math.max(1, value);
-      applied[k] = value;
-      if (k === 'energy') this.energy = clamp(this.energy + value);
-      else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
-    });
+    // 过程问答同样走 applyEffects：角色特长与关系 ×1.3 加成都生效
+    const npc = this.npcOfScene(sceneId);
+    const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
+    this.dialogueProgress[key] = roundNo + 1;
     if (this.energy < 20) this.energyLowReached = true;
     const emotion = this.buildEmotion(applied, 0, scene.speaker);
     this.checkAchievements();
 
-    return { reply: choice.reply, applied, repeat, roundIndex, roundsLength: rounds.length, emotion };
+    return { reply: choice.reply, applied, repeat, roundIndex: roundNo, roundsLength: rounds.length, emotion };
   }
 
   applyChoice(sceneId, questIndex, choiceIndex) {
@@ -1890,6 +2157,7 @@ class GameCore {
 
     this.visited[key] = (this.visited[key] || 0) + 1;
     if (!this.completed.includes(key)) this.completed.push(key);
+    delete this.dialogueProgress[key];   // 整段故事已结算，过程轮进度清零
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
     if (relation) this.log.unshift(`和${relation.name}更近了一步（好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}，当前 ${relation.total} · ${relation.tier.name}）。`);
     if (hidden && !this.hiddenCleared.includes(quest.id)) this.hiddenCleared.push(quest.id);
@@ -2097,6 +2365,7 @@ class GameCore {
       choiceSeq: this.choiceSeq,
       seedCode: this.seedCode, seed: this.seed, rngState: this.rng.getState(),
       timeline: this.timeline.map(item => ({ ...item })),
+      dialogueProgress: { ...this.dialogueProgress },
       playthrough: this.playthrough, legacyId: this.legacyId,
       legacyEnergyBonus: this.legacyEnergyBonus, hiddenCleared: this.hiddenCleared.slice(),
       achievements: this.achievements.slice(),
@@ -2131,11 +2400,20 @@ class GameCore {
     core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
     core.log = (state.log || []).slice();
-    core.affinity = { ...(state.affinity || {}) };
+    // 好感度只接受有限数字并夹到 0~100，脏档里的字符串不能让关系总分变成 NaN
+    const affinity = {};
+    Object.keys(state.affinity || {}).forEach(id => {
+      const value = Number(state.affinity[id]);
+      if (Number.isFinite(value)) affinity[id] = clamp(Math.round(value), 0, 100);
+    });
+    core.affinity = affinity;
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
-    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    // pendingChains 是字符串事件 id 数组：不能被 {...item} 展开成字符索引对象
+    core.pendingChains = (state.pendingChains || [])
+      .map(item => (typeof item === 'string' ? item : (item && item.id) || null))
+      .filter(Boolean);
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
@@ -2149,6 +2427,15 @@ class GameCore {
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
     core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    // 过程问答进度：只接受正整数，旧存档没有该字段时保持空
+    if (state.dialogueProgress && typeof state.dialogueProgress === 'object') {
+      const progress = {};
+      Object.keys(state.dialogueProgress).forEach(key => {
+        const n = Math.floor(Number(state.dialogueProgress[key]));
+        if (Number.isFinite(n) && n > 0) progress[key] = n;
+      });
+      core.dialogueProgress = progress;
+    }
     core.examAnswers = (state.examAnswers || []).slice();
     core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
@@ -2210,7 +2497,22 @@ function buildChoiceLogView(entries) {
   }));
 }
 
-module.exports = { buildChoiceLogView };
+// 按学期分组：组内仍是「最新在前」，组间按学期从新到旧。
+// 选择日志面板用这份结构渲染「学期标题 + 该学期记录」，不再是一整条平铺列表。
+function groupChoiceLogBySemester(entries) {
+  const groups = [];
+  const indexBySemester = {};
+  buildChoiceLogView(entries).forEach(item => {
+    if (!(item.semester in indexBySemester)) {
+      indexBySemester[item.semester] = groups.length;
+      groups.push({ semester: item.semester, semesterName: item.semesterName, entries: [] });
+    }
+    groups[indexBySemester[item.semester]].entries.push(item);
+  });
+  return groups;
+}
+
+module.exports = { buildChoiceLogView, groupChoiceLogBySemester };
 
 };
 modules['random'] = function(module, exports, require) {
@@ -2561,6 +2863,7 @@ const RUN_KEY = 'qingwu-run-v1';
 const RUN_VERSION = 1;
 const RUN_MAX_CHOICES = 120;
 const RUN_MAX_LOG = 40;
+const RUN_MAX_TIMELINE = 200;
 // 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
 const RUN_EXAM_MS = 30000;
 // 同理，学期结构与 core.js 的 weeksPerSemester / maxSemesters 对齐。
@@ -2596,6 +2899,28 @@ function sanitizeStats(raw, fallback) {
     stats[key] = Math.round(clampNum(raw && raw[key], 0, 100, fallback[key] || 0));
   });
   return stats;
+}
+
+// 好感度：丢弃非数字脏值，统一夹到 0~100（与 core.applyAffinityDelta 的上下限一致）
+function sanitizeAffinity(raw) {
+  const affinity = {};
+  if (!raw || typeof raw !== 'object') return affinity;
+  Object.keys(raw).forEach(id => {
+    const value = Number(raw[id]);
+    if (Number.isFinite(value)) affinity[id] = Math.round(clampNum(value, 0, 100, 0));
+  });
+  return affinity;
+}
+
+// 过程问答进度：key = "场景:任务" → 已完成的过程轮数；只保留正整数
+function sanitizeDialogueProgress(raw) {
+  const progress = {};
+  if (!raw || typeof raw !== 'object') return progress;
+  Object.keys(raw).forEach(key => {
+    const n = Math.floor(Number(raw[key]));
+    if (Number.isFinite(n) && n > 0) progress[key] = n;
+  });
+  return progress;
 }
 
 // 存档时可能正好停在某一题上：题目、已答选项和剩余时间都要留下，
@@ -2689,11 +3014,13 @@ function normalizeRun(raw) {
     visited,
     examScores: Array.isArray(state.examScores) ? state.examScores.map(score => Math.round(clampNum(score, 0, 100, 0))) : [],
     log: stringList(state.log, RUN_MAX_LOG),
-    affinity: state.affinity && typeof state.affinity === 'object' ? { ...state.affinity } : {},
+    affinity: sanitizeAffinity(state.affinity),
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),
-    pendingChains: cloneObjects(state.pendingChains),
+    pendingChains: stringList(state.pendingChains),
+    timeline: cloneObjects(state.timeline).slice(-RUN_MAX_TIMELINE),
+    dialogueProgress: sanitizeDialogueProgress(state.dialogueProgress),
     absoluteWeek,
     choiceLog,
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),

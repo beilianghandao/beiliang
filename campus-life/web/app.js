@@ -1,6 +1,6 @@
 const { CHARACTERS, STAT_META, EVENTS, NPCS, REQUESTS, CHAIN_EVENTS, semesterLabel, statName } = CampusRequire('content');
 const { GameCore, EXAM_QUESTION_MS } = CampusRequire('core');
-const { buildChoiceLogView } = CampusRequire('choicelog');
+const { buildChoiceLogView, groupChoiceLogBySemester } = CampusRequire('choicelog');
 const { randomSeedCode, resolveSeedInput, applySeedInput } = CampusRequire('random');
 const Save = CampusRequire('save');
 const { CampusRenderer, drawSceneArt, preloadStandees } = CampusRequire('renderer');
@@ -412,6 +412,16 @@ function closeModal() {
   modal = ''; modalMode = ''; stopArt(); stopExamTicker(); modalMask.classList.add('hidden'); modalContent.innerHTML = '';
 }
 
+/* 可以随时退出的面板：场景 / 任务 / 请求 / 连锁 / 回复，以及日志、事件、因果、图鉴、指南。
+   考试进行中与结局 / 学期结算不允许被 Esc 或点遮罩误关，避免丢进度或跳过结算。 */
+const DISMISSIBLE_MODALS = ['scene', 'quest', 'request', 'chain', 'reply', 'log', 'events', 'cause', 'achv', 'guide'];
+function dismissModal() {
+  if (!modal || !DISMISSIBLE_MODALS.includes(modal)) return false;
+  if (modal === 'log') { closeLog(); return true; }
+  closeModal(); updateHUD(); flushNotice();
+  return true;
+}
+
 function stopArt() { if (artLoop) cancelAnimationFrame(artLoop); artLoop = null; }
 function startArt(canvasEl, art) {
   if (!canvasEl || !art) return;
@@ -438,14 +448,19 @@ function showReply(html = replyHtml) {
 
 function showLog() {
   logHistory = modal && modal !== 'log' ? { name: modal, html: modalContent.innerHTML, mode: modalMode } : null;
-  const entries = buildChoiceLogView(core.choiceLog);
-  const list = entries.length ? entries.map(item => `
+  const groups = groupChoiceLogBySemester(core.choiceLog);
+  const entryHtml = item => `
     <div class="log-entry">
       <div class="log-meta"><span>${item.semesterName} · 第 ${item.week} 周</span><span class="log-scene">${item.sceneName}</span></div>
       <div class="log-quest">${item.questTitle}</div>
       <div class="log-choice">${item.choiceText}</div>
       <div class="log-effects">${item.effects.map(e => `<span class="effect-item ${e.value >= 0 ? 'positive' : 'negative'}">${e.name} ${e.value >= 0 ? '+' : ''}${e.value}</span>`).join('')}<span class="log-flag${item.repeat ? ' repeat' : ''}">${item.repeatLabel}</span></div>
-    </div>`).join('') : '<p class="log-empty">还没有做过任何选择，去校园里走走吧。</p>';
+    </div>`;
+  const list = groups.length ? groups.map(group => `
+    <section class="log-group">
+      <div class="log-group-head"><b>${group.semesterName}</b><span>${group.entries.length} 条选择</span></div>
+      ${group.entries.map(entryHtml).join('')}
+    </section>`).join('') : '<p class="log-empty">还没有做过任何选择，去校园里走走吧。</p>';
   openModal('log', `<article class="small-panel log-panel"><button class="panel-close" data-action="close-log">×</button><div class="panel-kicker">CHOICE LOG</div><h2 class="panel-title">选择日志</h2><div class="log-list">${list}</div><button class="primary-button" data-action="close-log">回到刚才的地方</button></article>`);
 }
 
@@ -472,7 +487,7 @@ function showScene(id) {
   const request = npc ? core.pendingRequestFor(npc.id) : null;
   const affinity = npc ? core.affinityOf(npc.id) : 0;
   const tier = npc ? core.affinityTierOf(npc.id) : { name: '生疏', color: '#9a958a' };
-  openModal('scene', `${artCanvas(scene.art)}<article class="story-panel scene-panel float-panel">
+  openModal('scene', `${artCanvas(scene.art)}<article class="story-panel scene-panel float-panel"><button class="panel-close story-close" data-action="close" aria-label="关闭">×</button>
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${scene.place}</div><div class="scene-title-over">${scene.name}</div><div class="story-lines"></div></div>
     <div class="story-content">
       <div class="story-kicker">SCENE · ${core.semesterName}</div>
@@ -513,7 +528,7 @@ function questRoundsOf(quest) {
 function showQuest(index, keepRound) {
   const scene = EVENTS[sceneId]; const quest = core.questAt(sceneId, index);
   if (!quest) return;
-  if (!keepRound || questIndex !== index) dialogueRound = 0;
+  if (!keepRound || questIndex !== index) dialogueRound = core.dialogueRoundOf(sceneId, index);
   questIndex = index;
   const key = `${sceneId}:${index}`; const done = core.completed.includes(key);
   const hidden = !!quest.requires;
@@ -526,7 +541,7 @@ function showQuest(index, keepRound) {
   const footer = isFinal
     ? '选择没有标准答案，它会塑造独一无二的你 —— 每一次选择都会写进「因」面板'
     : `过程问答 ${roundIndex + 1} / ${total} · 这一轮只小幅影响属性，最后才结算整段故事`;
-  openModal('quest', `${artCanvas(scene.art)}<article class="story-panel float-panel">
+  openModal('quest', `${artCanvas(scene.art)}<article class="story-panel float-panel"><button class="panel-close story-close" data-action="close" aria-label="关闭">×</button>
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${scene.place}</div><div class="story-symbol">${scene.avatar}</div><div class="story-lines"></div></div>
     <div class="story-content"><div class="story-kicker">${hidden ? 'HIDDEN SCENE · 只有这一周目才看得到' : `CAMPUS STORY · ${done ? 'REPLAY' : 'NEW'}`}${roundTag} · ${core.semesterName} 第${Math.min(core.week, 4)}周</div>
       <h2 class="story-title">${quest.title}</h2>
@@ -564,7 +579,7 @@ function showRequest(request) {
   activeRequest = request;
   const scene = EVENTS[npc.event];
   const tier = core.affinityTierOf(npc.id);
-  openModal('request', `${artCanvas(scene.art)}<article class="story-panel float-panel">
+  openModal('request', `${artCanvas(scene.art)}<article class="story-panel float-panel"><button class="panel-close story-close" data-action="close" aria-label="关闭">×</button>
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${scene.place}</div><div class="story-symbol">${npc.name.charAt(0)}</div><div class="story-lines"></div></div>
     <div class="story-content">
       <div class="story-kicker">INCOMING REQUEST · ${core.semesterName}</div>
@@ -583,7 +598,7 @@ function showChain(event) {
   const scene = EVENTS[event.scene];
   const chainNpc = npcByEvent[event.scene];
   if (chainNpc) preloadStandees([chainNpc.id]);
-  openModal('chain', `${artCanvas(scene.art)}<article class="story-panel float-panel">
+  openModal('chain', `${artCanvas(scene.art)}<article class="story-panel float-panel"><button class="panel-close story-close" data-action="close" aria-label="关闭">×</button>
     <div class="story-visual scene-art-wrap" style="background:linear-gradient(130deg,${scene.art.sky[0]},${scene.art.sky[1]})"><div class="story-place">${event.place}</div><div class="story-symbol">${event.speaker.charAt(0)}</div><div class="story-lines"></div></div>
     <div class="story-content">
       <div class="story-kicker">CONSEQUENCE · 连锁第 ${event.level} 级</div>
@@ -1106,7 +1121,7 @@ modalContent.addEventListener('click', event => {
   if (action === 'close-log') { closeLog(); }
   if (action === 'log') { showLog(); }
   if (action === 'continue') { core.examReady ? showExamIntro() : closeModal(); flushNotice(); }
-  if (action === 'next-round') { dialogueRound += 1; showQuest(questIndex, true); }
+  if (action === 'next-round') { dialogueRound = core.dialogueRoundOf(sceneId, questIndex); showQuest(questIndex, true); }
   if (action === 'start-exam') { core.startExam(Date.now()); saveRunSilently(true); showQuestion(); }
   if (action === 'achv') showAchievements();
   if (action === 'cause') { showCause(); }
@@ -1114,7 +1129,18 @@ modalContent.addEventListener('click', event => {
   if (action === 'restart-ending') { Save.clearRun(); location.reload(); }
 });
 
+// 点弹窗外的空白遮罩 = 关闭（只有点在遮罩本身时才生效，点面板内部不算）
+modalMask.addEventListener('click', event => {
+  if (event.target !== modalMask) return;
+  if (performance.now() < swapGuard) return;
+  dismissModal();
+});
+
 window.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    if (modal && dismissModal()) event.preventDefault();
+    return;
+  }
   if (!world || modal) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd'].includes(key)) { event.preventDefault(); world.setKey(key, true); }

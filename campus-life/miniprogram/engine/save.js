@@ -263,6 +263,7 @@ const RUN_KEY = 'qingwu-run-v1';
 const RUN_VERSION = 1;
 const RUN_MAX_CHOICES = 120;
 const RUN_MAX_LOG = 40;
+const RUN_MAX_TIMELINE = 200;
 // 与 core.js 的 EXAM_QUESTION_MS 保持一致；单独写一份是为了避免 save/core 互相 require
 const RUN_EXAM_MS = 30000;
 // 同理，学期结构与 core.js 的 weeksPerSemester / maxSemesters 对齐。
@@ -298,6 +299,28 @@ function sanitizeStats(raw, fallback) {
     stats[key] = Math.round(clampNum(raw && raw[key], 0, 100, fallback[key] || 0));
   });
   return stats;
+}
+
+// 好感度：丢弃非数字脏值，统一夹到 0~100（与 core.applyAffinityDelta 的上下限一致）
+function sanitizeAffinity(raw) {
+  const affinity = {};
+  if (!raw || typeof raw !== 'object') return affinity;
+  Object.keys(raw).forEach(id => {
+    const value = Number(raw[id]);
+    if (Number.isFinite(value)) affinity[id] = Math.round(clampNum(value, 0, 100, 0));
+  });
+  return affinity;
+}
+
+// 过程问答进度：key = "场景:任务" → 已完成的过程轮数；只保留正整数
+function sanitizeDialogueProgress(raw) {
+  const progress = {};
+  if (!raw || typeof raw !== 'object') return progress;
+  Object.keys(raw).forEach(key => {
+    const n = Math.floor(Number(raw[key]));
+    if (Number.isFinite(n) && n > 0) progress[key] = n;
+  });
+  return progress;
 }
 
 // 存档时可能正好停在某一题上：题目、已答选项和剩余时间都要留下，
@@ -391,11 +414,13 @@ function normalizeRun(raw) {
     visited,
     examScores: Array.isArray(state.examScores) ? state.examScores.map(score => Math.round(clampNum(score, 0, 100, 0))) : [],
     log: stringList(state.log, RUN_MAX_LOG),
-    affinity: state.affinity && typeof state.affinity === 'object' ? { ...state.affinity } : {},
+    affinity: sanitizeAffinity(state.affinity),
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),
-    pendingChains: cloneObjects(state.pendingChains),
+    pendingChains: stringList(state.pendingChains),
+    timeline: cloneObjects(state.timeline).slice(-RUN_MAX_TIMELINE),
+    dialogueProgress: sanitizeDialogueProgress(state.dialogueProgress),
     absoluteWeek,
     choiceLog,
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
