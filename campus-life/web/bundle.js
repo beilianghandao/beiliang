@@ -2135,7 +2135,11 @@ class GameCore {
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
-    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    // pendingChains 是事件 id 字符串数组：不能展开成对象，也过滤掉损坏的条目
+    core.pendingChains = [];
+    (Array.isArray(state.pendingChains) ? state.pendingChains : []).forEach(id => {
+      if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(CHAIN_EVENTS, id) && !core.pendingChains.includes(id)) core.pendingChains.push(id);
+    });
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
@@ -2148,7 +2152,9 @@ class GameCore {
     if (state.choiceSeq !== undefined) core.choiceSeq = state.choiceSeq;
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
-    core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    core.timeline = (Array.isArray(state.timeline) ? state.timeline : [])
+      .filter(item => item && typeof item === 'object')
+      .map(item => ({ ...item }));
     core.examAnswers = (state.examAnswers || []).slice();
     core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）
@@ -2306,7 +2312,7 @@ modules['save'] = function(module, exports, require) {
  *
  * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
  */
-const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, semesterLabel } = require('content');
+const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, CHAIN_EVENTS, semesterLabel } = require('content');
 const { decodeSeed, encodeSeed } = require('random');
 const { achievementById } = require('achievements');
 
@@ -2590,6 +2596,16 @@ function cloneObjects(value) {
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
 }
 
+// pendingChains 存的是连锁事件 id（字符串数组），不是对象数组：
+// 用 cloneObjects 会把字符串全部丢掉；这里只留下真实存在、不重复的事件 id。
+function normalizePendingChains(value) {
+  const result = [];
+  stringList(value).forEach(id => {
+    if (Object.prototype.hasOwnProperty.call(CHAIN_EVENTS, id) && !result.includes(id)) result.push(id);
+  });
+  return result;
+}
+
 function sanitizeStats(raw, fallback) {
   const stats = {};
   STAT_KEYS.forEach(key => {
@@ -2693,9 +2709,11 @@ function normalizeRun(raw) {
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),
-    pendingChains: cloneObjects(state.pendingChains),
+    pendingChains: normalizePendingChains(state.pendingChains),
     absoluteWeek,
     choiceLog,
+    // 四年时间轴：结局页的轨迹与分享海报都靠它，读档后不能清零
+    timeline: cloneObjects(state.timeline).slice(-200),
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
     seedCode: encodeSeed(seed),
     rngState: intOr(state.rngState, 0) >>> 0,

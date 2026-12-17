@@ -977,7 +977,11 @@ class GameCore {
     core.requests = (state.requests || []).map(item => ({ ...item }));
     core.resolvedRequests = (state.resolvedRequests || []).slice();
     core.triggers = (state.triggers || []).map(item => ({ ...item }));
-    core.pendingChains = (state.pendingChains || []).map(item => ({ ...item }));
+    // pendingChains 是事件 id 字符串数组：不能展开成对象，也过滤掉损坏的条目
+    core.pendingChains = [];
+    (Array.isArray(state.pendingChains) ? state.pendingChains : []).forEach(id => {
+      if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(CHAIN_EVENTS, id) && !core.pendingChains.includes(id)) core.pendingChains.push(id);
+    });
     if (state.absoluteWeek !== undefined) core.absoluteWeek = state.absoluteWeek;
     // 周目继承与因果记录的进度同样要还原
     if (state.playthrough !== undefined) core.playthrough = state.playthrough;
@@ -990,7 +994,9 @@ class GameCore {
     if (state.choiceSeq !== undefined) core.choiceSeq = state.choiceSeq;
     if (state.rngState !== undefined) core.rng.setState(state.rngState);
     // 四年时间轴：旧存档没有这个字段时，从头重新起一条空轴
-    core.timeline = (state.timeline || []).map(item => ({ ...item }));
+    core.timeline = (Array.isArray(state.timeline) ? state.timeline : [])
+      .filter(item => item && typeof item === 'object')
+      .map(item => ({ ...item }));
     core.examAnswers = (state.examAnswers || []).slice();
     core.examTimeouts = state.examTimeouts || 0;
     // 成就与考试追踪字段（旧存档没有这些字段时保持默认，不报错）

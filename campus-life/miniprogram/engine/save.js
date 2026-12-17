@@ -8,7 +8,7 @@
  *
  * 浏览器用 localStorage，小程序用 wx storage，单元测试可以注入自己的 store。
  */
-const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, semesterLabel } = require('../data/content');
+const { CHARACTERS, LEGACY_OPTIONS, HIDDEN_EVENTS, CHAIN_EVENTS, semesterLabel } = require('../data/content');
 const { decodeSeed, encodeSeed } = require('./random');
 const { achievementById } = require('../data/achievements');
 
@@ -292,6 +292,16 @@ function cloneObjects(value) {
   return value.filter(item => item && typeof item === 'object').map(item => JSON.parse(JSON.stringify(item)));
 }
 
+// pendingChains 存的是连锁事件 id（字符串数组），不是对象数组：
+// 用 cloneObjects 会把字符串全部丢掉；这里只留下真实存在、不重复的事件 id。
+function normalizePendingChains(value) {
+  const result = [];
+  stringList(value).forEach(id => {
+    if (Object.prototype.hasOwnProperty.call(CHAIN_EVENTS, id) && !result.includes(id)) result.push(id);
+  });
+  return result;
+}
+
 function sanitizeStats(raw, fallback) {
   const stats = {};
   STAT_KEYS.forEach(key => {
@@ -395,9 +405,11 @@ function normalizeRun(raw) {
     requests: cloneObjects(state.requests),
     resolvedRequests: stringList(state.resolvedRequests),
     triggers: cloneObjects(state.triggers),
-    pendingChains: cloneObjects(state.pendingChains),
+    pendingChains: normalizePendingChains(state.pendingChains),
     absoluteWeek,
     choiceLog,
+    // 四年时间轴：结局页的轨迹与分享海报都靠它，读档后不能清零
+    timeline: cloneObjects(state.timeline).slice(-200),
     choiceSeq: Math.max(intOr(state.choiceSeq, 0), choiceLog.length),
     seedCode: encodeSeed(seed),
     rngState: intOr(state.rngState, 0) >>> 0,

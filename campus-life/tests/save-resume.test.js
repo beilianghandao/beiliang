@@ -436,4 +436,59 @@ test('旧存档缺少 pendingAchievements 字段时读档为空队列', () => {
   assert.deepStrictEqual(restored.pendingAchievements, []);
 });
 
+// ============ #44 / #45 存档字段保真 ============
+
+test('存档保留待处理的连锁事件队列，读档后仍能 resolveChain（#44）', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('classroom', 0, 2); // 翘课，埋下 roll-call 连锁
+  game.pendingChains.push('roll-call');
+  Save.saveRun(game, store);
+
+  const run = Save.readRun(store);
+  assert.deepStrictEqual(run.state.pendingChains, ['roll-call']);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.pendingChains, ['roll-call']);
+  const outcome = restored.resolveChain('roll-call', 0);
+  assert.ok(outcome && outcome.reply, '读档后应能处理到期的连锁事件');
+  assert.deepStrictEqual(restored.pendingChains, []);
+});
+
+test('pendingChains 只接受字符串事件 id，脏数据被过滤（#44）', () => {
+  const store = fakeStore();
+  const raw = bareRun();
+  raw.state.pendingChains = ['roll-call', { 0: 'r' }, 42, 'roll-call', 'not-a-chain'];
+  store.set(Save.RUN_KEY, raw);
+
+  const run = Save.readRun(store);
+  assert.deepStrictEqual(run.state.pendingChains, ['roll-call']);
+  const restored = GameCore.restore({ ...raw.state, pendingChains: ['roll-call', { 0: 'r' }, 'ghost'] });
+  assert.deepStrictEqual(restored.pendingChains, ['roll-call']);
+});
+
+test('当前对局存档保留四年时间轴 timeline（#45）', () => {
+  const store = fakeStore();
+  const game = new GameCore('lin', { seedCode: SEED });
+  game.applyChoice('library', 0, 0);
+  const before = game.timeline.map(item => ({ ...item }));
+  assert.ok(before.length >= 1);
+
+  Save.saveRun(game, store);
+  const run = Save.readRun(store);
+  assert.deepStrictEqual(run.state.timeline, before);
+  const restored = GameCore.restore(run.state);
+  assert.deepStrictEqual(restored.timeline, before);
+});
+
+test('旧存档缺少 timeline 字段时读档为空时间轴（#45）', () => {
+  const store = fakeStore();
+  const raw = bareRun();
+  delete raw.state.timeline;
+  store.set(Save.RUN_KEY, raw);
+  const run = Save.readRun(store);
+  assert.ok(run);
+  assert.deepStrictEqual(run.state.timeline, []);
+  assert.deepStrictEqual(GameCore.restore(run.state).timeline, []);
+});
+
 console.log(`\nAll ${passed} save & resume tests passed.`);
