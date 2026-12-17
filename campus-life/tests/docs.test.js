@@ -291,9 +291,7 @@ test('使用说明里的素材版本串跟 renderer.js 一致', () => {
   assert.ok(usage.includes(`?v=${version}`), `使用说明应当写 ?v=${version}`);
 });
 
-// 
-});
-
+// ============ 角色贴图清单 ============
 
 test('全部角色与 NPC 在双端都备齐 9 张贴图，预加载不再产生 404', () => {
   const ids = CHARACTERS.map(item => item.id).concat(NPCS.map(item => item.id));
@@ -313,7 +311,7 @@ test('全部角色与 NPC 在双端都备齐 9 张贴图，预加载不再产生
 test('首页声明内联 favicon，避免干净加载时多出一条 /favicon.ico 404', () => {
   const html = read('web/index.html');
   assert.ok(/<link[^>]+rel=["'](?:icon|shortcut icon)["']/.test(html), 'web/index.html 应当声明 favicon');
-=======
+});
 
 test('390px 窄屏头部换行且不与状态卡重叠 (#57)', () => {
   const css = read('web/styles.css');
@@ -324,7 +322,34 @@ test('390px 窄屏头部换行且不与状态卡重叠 (#57)', () => {
   assert.ok(/\.header-button\{[^}]*width:34px/.test(block), '按钮在窄屏要缩小');
   const statusTop = Number((block.match(/\.status-card\{[^}]*top:(\d+)px/) || [])[1]);
   assert.ok(statusTop >= 90, '状态卡要下移到头部两排之后，避免盖住按钮');
->>>>>>> pr86
+});
+
+test('64 段任务前 4 轮过程问答按场景定制，选项签名互不重复（#50）', () => {
+  let total = 0;
+  const signatures = new Set();
+  const sceneSignatures = new Map();
+  scenes.forEach(id => {
+    const local = new Set();
+    EVENTS[id].quests.forEach(quest => {
+      total += 1;
+      assert.strictEqual(quest.rounds.length, 5, `${quest.title} 应为 5 轮问答`);
+      quest.rounds.slice(0, 4).forEach((round, roundIndex) => {
+        assert.strictEqual(round.choices.length, 2, `${quest.title} 第 ${roundIndex + 1} 轮应有 2 个选项`);
+        round.choices.forEach(choice => {
+          assert.ok(choice.text.includes(quest.title), `${quest.title} 第 ${roundIndex + 1} 轮选项应结合任务主题`);
+          assert.ok(choice.hint && choice.effects && choice.reply, `${quest.title} 第 ${roundIndex + 1} 轮选项字段完整`);
+        });
+      });
+      const signature = quest.rounds.slice(0, 4)
+        .map(round => round.choices.map(choice => choice.text).join('|')).join('//');
+      local.add(signature);
+      signatures.add(signature);
+    });
+    sceneSignatures.set(id, local);
+  });
+  assert.strictEqual(total, 64);
+  assert.strictEqual(signatures.size, 64, '64 段任务的前 4 轮选项文本应各不相同');
+  assert.strictEqual(sceneSignatures.size, 8);
 });
 
 // ============ 汇总 ============
