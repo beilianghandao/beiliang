@@ -291,7 +291,9 @@ test('使用说明里的素材版本串跟 renderer.js 一致', () => {
   assert.ok(usage.includes(`?v=${version}`), `使用说明应当写 ?v=${version}`);
 });
 
-// ============ 角色贴图清单 ============
+// 
+});
+
 
 test('全部角色与 NPC 在双端都备齐 9 张贴图，预加载不再产生 404', () => {
   const ids = CHARACTERS.map(item => item.id).concat(NPCS.map(item => item.id));
@@ -311,6 +313,18 @@ test('全部角色与 NPC 在双端都备齐 9 张贴图，预加载不再产生
 test('首页声明内联 favicon，避免干净加载时多出一条 /favicon.ico 404', () => {
   const html = read('web/index.html');
   assert.ok(/<link[^>]+rel=["'](?:icon|shortcut icon)["']/.test(html), 'web/index.html 应当声明 favicon');
+=======
+
+test('390px 窄屏头部换行且不与状态卡重叠 (#57)', () => {
+  const css = read('web/styles.css');
+  const block = (css.match(/@media\(max-width:480px\)\{([\s\S]*?)\n\}/) || [])[1] || '';
+  assert.ok(block, '应当有 <=480px 的窄屏样式');
+  assert.ok(/\.game-header\{[^}]*flex-wrap:wrap/.test(block), '窄屏头部必须允许换行');
+  assert.ok(/\.seed-pill\{display:none\}/.test(block), '窄屏隐藏种子码胶囊，给按钮让位');
+  assert.ok(/\.header-button\{[^}]*width:34px/.test(block), '按钮在窄屏要缩小');
+  const statusTop = Number((block.match(/\.status-card\{[^}]*top:(\d+)px/) || [])[1]);
+  assert.ok(statusTop >= 90, '状态卡要下移到头部两排之后，避免盖住按钮');
+>>>>>>> pr86
 });
 
 // ============ 汇总 ============
