@@ -1268,6 +1268,7 @@ class GameCore {
     this.nextRequestWeek = 2;
     this.log = [`与${this.character.name}一起，在青梧大学开始四年的旅程。`];
     this.choiceLog = [];        // 结构化选择日志：每次选择记一条，供「选择日志」面板回看
+    this.dialogueProgress = {}; // 过程问答进度：key "scene:questIndex" → 已完成的轮次数（0..4）
     this.seedCode = resolveSeedCode(opts.seedCode);  // 本局的种子码：同码必然复现同一局
     this.seed = decodeSeed(this.seedCode);
     this.rng = createRng(this.seed);
@@ -1834,7 +1835,17 @@ class GameCore {
 
   /* 过程问答：一段任务先聊 3~4 轮，每轮只影响属性、不推进周数，
      最后那一轮才交给 applyChoice 结算（推进 1 周、写日志、触发请求与连锁）。
-     rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。 */
+     rounds 由 data/expansion.js 的 buildDialogueRounds 在启动时挂到每个 quest 上。
+     进度记在 dialogueProgress 里：同一轮只能结算一次，必须按 0 → 1 → 2 → 3 顺序推进；
+     结算轮（rounds.length - 1）只能走 applyChoice，不能从过程问答接口绕过去。 */
+  dialogueRoundFor(sceneId, questIndex) {
+    const scene = EVENTS[sceneId];
+    const quest = scene && scene.quests[questIndex];
+    const lastRound = quest && quest.rounds && quest.rounds.length ? quest.rounds.length - 1 : 0;
+    const current = Math.floor(Number(this.dialogueProgress[`${sceneId}:${questIndex}`]) || 0);
+    return Math.max(0, Math.min(lastRound, current));
+  }
+
   applyDialogueChoice(sceneId, questIndex, roundIndex, choiceIndex) {
     if (this.examReady || this.ending) return null;
     const scene = EVENTS[sceneId];
@@ -1842,23 +1853,21 @@ class GameCore {
     if (!quest) return null;
     if (quest.requires && !this.hiddenUnlocked(quest)) return null;
     const rounds = quest.rounds || [];
+    const lastRound = rounds.length - 1;
+    // 只接受过程轮（0 .. lastRound-1），且必须正好是当前进度的那一轮
+    if (!Number.isInteger(roundIndex) || roundIndex < 0 || roundIndex >= lastRound) return null;
+    const key = `${sceneId}:${questIndex}`;
+    if (roundIndex !== (this.dialogueProgress[key] || 0)) return null;
     const round = rounds[roundIndex];
     const choice = round && round.choices && round.choices[choiceIndex];
     if (!choice) return null;
 
-    const key = `${sceneId}:${questIndex}`;
     const repeat = (this.visited[key] || 0) > 0;
     const factor = repeat ? 0.5 : 1;
-    const applied = {};
-    Object.keys(choice.effects || {}).forEach(k => {
-      const raw = choice.effects[k] || 0;
-      let value = Math.round(raw * factor);
-      // 过程问答里正收益至少给 1，别因为递减变成 0 让人白点一次
-      if (k !== 'energy' && raw > 0) value = Math.max(1, value);
-      applied[k] = value;
-      if (k === 'energy') this.energy = clamp(this.energy + value);
-      else if (this.stats[k] !== undefined) this.stats[k] = clamp(this.stats[k] + value);
-    });
+    // 过程轮与主线索共用 applyEffects：角色特长、关系维护加成（≥30 ×1.3）与能量钳制都生效
+    const npc = this.npcOfScene(sceneId);
+    const applied = this.applyEffects(choice.effects, { sceneId, factor, npcId: npc ? npc.id : null });
+    this.dialogueProgress[key] = roundIndex + 1;
     if (this.energy < 20) this.energyLowReached = true;
     const emotion = this.buildEmotion(applied, 0, scene.speaker);
     this.checkAchievements();
@@ -1889,6 +1898,8 @@ class GameCore {
     if (this.energy < 20) { this.stats.mood = clamp(this.stats.mood - 2); this.energyLowReached = true; }
 
     this.visited[key] = (this.visited[key] || 0) + 1;
+    // 整段故事已结算，过程问答进度归零，下次重温从头开始
+    delete this.dialogueProgress[key];
     if (!this.completed.includes(key)) this.completed.push(key);
     this.log.unshift(`${this.semesterName} · 第${this.week}周 · ${quest.title}`);
     if (relation) this.log.unshift(`和${relation.name}更近了一步（好感 ${relation.delta >= 0 ? '+' : ''}${relation.delta}，当前 ${relation.total} · ${relation.tier.name}）。`);
@@ -2087,6 +2098,7 @@ class GameCore {
       characterId: this.character.id, stats: { ...this.stats }, energy: this.energy,
       semester: this.semester, week: this.week, completed: this.completed.slice(),
       visited: { ...this.visited }, examScores: this.examScores.slice(), log: this.log.slice(0, 40),
+      dialogueProgress: { ...this.dialogueProgress },
       affinity: { ...this.affinity },
       requests: this.requests.map(item => ({ ...item })),
       resolvedRequests: this.resolvedRequests.slice(),
@@ -2127,6 +2139,19 @@ class GameCore {
     core.week = state.week !== undefined ? state.week : core.week;
     core.completed = (state.completed || []).slice();
     core.visited = { ...(state.visited || {}) };
+    // 过程问答进度：只还原真实存在的过程轮，并按该任务的过程轮上限夹紧
+    core.dialogueProgress = {};
+    if (state.dialogueProgress && typeof state.dialogueProgress === 'object') {
+      Object.keys(state.dialogueProgress).forEach(key => {
+        const parts = key.split(':');
+        if (parts.length !== 2) return;
+        const quest = EVENTS[parts[0]] && EVENTS[parts[0]].quests[Number(parts[1])];
+        const rounds = quest && quest.rounds;
+        const max = rounds && rounds.length ? rounds.length - 1 : 0;
+        const round = Math.floor(Number(state.dialogueProgress[key]));
+        if (max > 0 && Number.isFinite(round) && round > 0) core.dialogueProgress[key] = Math.min(round, max);
+      });
+    }
     core.examScores = (state.examScores || []).slice();
     core.choiceLog = (state.choiceLog || []).map(entry => ({ ...entry, effects: { ...(entry.effects || {}) } }));
     // 关系 / 请求 / 连锁事件的进度也要一起还原，否则读档后它们全部消失
@@ -2614,6 +2639,18 @@ function sanitizeStats(raw, fallback) {
   return stats;
 }
 
+// 过程问答进度：只保留 "scene:questIndex" 形式键与非负整数轮次，防止脏档把进度带歪
+function sanitizeDialogueProgress(value) {
+  const result = {};
+  if (!value || typeof value !== 'object') return result;
+  Object.keys(value).forEach(key => {
+    if (!/^[\w-]+:\d+$/.test(key)) return;
+    const round = Math.floor(Number(value[key]));
+    if (Number.isFinite(round) && round > 0) result[key] = Math.min(round, 8);
+  });
+  return result;
+}
+
 // 存档时可能正好停在某一题上：题目、已答选项和剩余时间都要留下，
 // 但计时器统一恢复成「暂停」——读档后重新开始计时，不能把离线时间算进去。
 function sanitizeExam(state) {
@@ -2697,6 +2734,7 @@ function normalizeRun(raw) {
 
   const normalizedState = {
     characterId: character.id,
+    dialogueProgress: sanitizeDialogueProgress(state.dialogueProgress),
     stats: sanitizeStats(state.stats, character.stats),
     energy: Math.round(clampNum(state.energy, 0, 100, 82)),
     semester,

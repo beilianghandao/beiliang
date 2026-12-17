@@ -593,7 +593,7 @@ Page({
     const key = `${this.sceneId}:${index}`;
     const done = this.core.completed.includes(key);
     this.questIndex = index;
-    this.dialogueRound = 0;
+    this.dialogueRound = this.core.dialogueRoundFor(this.sceneId, index);
     this.setData(Object.assign({
       modal: 'quest', quest, questDone: this.core.completed.includes(key),
       questHidden: !!quest.requires, replyConsequence: '', nextReply: false,

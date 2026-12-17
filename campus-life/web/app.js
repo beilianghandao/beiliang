@@ -513,7 +513,7 @@ function questRoundsOf(quest) {
 function showQuest(index, keepRound) {
   const scene = EVENTS[sceneId]; const quest = core.questAt(sceneId, index);
   if (!quest) return;
-  if (!keepRound || questIndex !== index) dialogueRound = 0;
+  if (!keepRound || questIndex !== index) dialogueRound = core.dialogueRoundFor(sceneId, index);
   questIndex = index;
   const key = `${sceneId}:${index}`; const done = core.completed.includes(key);
   const hidden = !!quest.requires;
