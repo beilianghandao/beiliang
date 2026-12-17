@@ -2923,7 +2923,6 @@ function sanitizeAffinity(raw) {
     if (Number.isFinite(num)) affinity[npcId] = Math.round(clampNum(num, 0, 100, 0));
   });
   return affinity;
->>>>>>> pr81
 }
 
 function sanitizeStats(raw, fallback) {
