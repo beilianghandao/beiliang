@@ -1756,6 +1756,12 @@ class GameCore {
   timeoutExamQuestion(now) {
     const questions = this.currentExam;
     if (!questions || this.examAnswers.length >= questions.length) return null;
+    // 过期回调防护：计时器仍在运行且尚未耗尽时（例如玩家已在闪烁期作答、进入下一题），
+    // 迟到的超时回调不能把下一题也判错。
+    if (this.examTimer) {
+      const timer = this.tickExam(now);
+      if (timer.remaining > 0) return null;
+    }
     this.examAnswers.push(-1);
     this.examTimeouts += 1;
     this.resetExamTimer(now);
