@@ -68,7 +68,7 @@
 .log-panel .panel-title,.log-panel .panel-kicker{text-align:center}
 .log-list{margin-top:6px;max-height:56vh;overflow-y:auto;padding-right:4px}
 .log-entry{padding:14px 0;border-bottom:1px dashed #e0dccd}
-.log-entry:last-child{border-bottom:0}
+.log-group{margin-top:14px}.log-group:first-child{margin-top:0}.log-group-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px;padding:7px 12px;border-radius:9px;background:#f1ede0}.log-group-head b{font-size:13px;color:#4f6354;letter-spacing:1px}.log-group-count{font-size:11px;color:#9a896e}
 .log-meta{display:flex;justify-content:space-between;font-size:12px;color:#9a896e}
 .log-scene{color:#7f8d7d}
 .log-quest{margin-top:6px;font-size:15px;font-weight:600;color:#43564b}

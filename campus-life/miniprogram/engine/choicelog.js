@@ -22,4 +22,19 @@ function buildChoiceLogView(entries) {
   }));
 }
 
-module.exports = { buildChoiceLogView };
+// 按学期分组：最新的学期排最前，组内仍是倒序；跨学期时日志不再是平铺一长条
+function groupChoiceLogBySemester(entries) {
+  const groups = [];
+  buildChoiceLogView(entries).forEach(item => {
+    const key = item.semester === undefined || item.semester === null ? 'unknown' : item.semester;
+    let group = groups.find(entry => entry.semester === key);
+    if (!group) {
+      group = { semester: key, semesterName: item.semesterName || '尚未开学', entries: [] };
+      groups.push(group);
+    }
+    group.entries.push(item);
+  });
+  return groups;
+}
+
+module.exports = { buildChoiceLogView, groupChoiceLogBySemester };

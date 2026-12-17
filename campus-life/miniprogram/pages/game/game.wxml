@@ -230,15 +230,18 @@
       <view class="panel-close" bindtap="closeLog">×</view>
       <view class="panel-kicker">CHOICE LOG</view>
       <view class="panel-title">选择日志</view>
-      <view wx:if="{{logEntries.length === 0}}" class="log-empty">还没有做过任何选择，去校园里走走吧。</view>
+      <view wx:if="{{logGroups.length === 0}}" class="log-empty">还没有做过任何选择，去校园里走走吧。</view>
       <view wx:else class="log-list">
-        <view wx:for="{{logEntries}}" wx:key="id" class="log-entry">
-          <view class="log-meta"><text>{{item.semesterName}} · 第 {{item.week}} 周</text><text class="log-scene">{{item.sceneName}}</text></view>
-          <view class="log-quest">{{item.questTitle}}</view>
-          <view class="log-choice">{{item.choiceText}}</view>
-          <view class="log-effects">
-            <view wx:for="{{item.effects}}" wx:for-item="effect" wx:key="key" class="effect-item {{effect.value >= 0 ? 'positive' : 'negative'}}">{{effect.name}} {{effect.value >= 0 ? '+' : ''}}{{effect.value}}</view>
-            <text class="log-flag {{item.repeat ? 'repeat' : ''}}">{{item.repeatLabel}}</text>
+        <view wx:for="{{logGroups}}" wx:key="semester" class="log-group">
+          <view class="log-group-head"><text>{{item.semesterName}}</text><text class="log-group-count">{{item.entries.length}} 次选择</text></view>
+          <view wx:for="{{item.entries}}" wx:for-item="entry" wx:key="id" class="log-entry">
+            <view class="log-meta"><text>第 {{entry.week}} 周</text><text class="log-scene">{{entry.sceneName}}</text></view>
+            <view class="log-quest">{{entry.questTitle}}</view>
+            <view class="log-choice">{{entry.choiceText}}</view>
+            <view class="log-effects">
+              <view wx:for="{{entry.effects}}" wx:for-item="effect" wx:key="key" class="effect-item {{effect.value >= 0 ? 'positive' : 'negative'}}">{{effect.name}} {{effect.value >= 0 ? '+' : ''}}{{effect.value}}</view>
+              <text class="log-flag {{entry.repeat ? 'repeat' : ''}}">{{entry.repeatLabel}}</text>
+            </view>
           </view>
         </view>
       </view>
